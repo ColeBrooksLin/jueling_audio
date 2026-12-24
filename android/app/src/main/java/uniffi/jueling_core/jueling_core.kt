@@ -837,6 +837,12 @@ internal open class UniffiVTableCallbackInterfaceCoreCallback(
 
 
 
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -863,7 +869,13 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_jueling_core_fn_constructor_juelingcore_new(`dataDir`: RustBuffer.ByValue,`cacheDir`: RustBuffer.ByValue,`callback`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
+    fun uniffi_jueling_core_fn_method_juelingcore_add_folder_to_playlist(`ptr`: Pointer,`playlistId`: Long,`disk`: Int,`idx`: Int,`folderName`: RustBuffer.ByValue,`fullPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_add_track_to_playlist(`ptr`: Pointer,`playlistId`: Long,`track`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_add_tracks_to_favorites(`ptr`: Pointer,`tracks`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_add_tracks_to_playlist(`ptr`: Pointer,`playlistId`: Long,`tracks`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_clear_device_settings(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1063,7 +1075,13 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_jueling_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_jueling_core_checksum_method_juelingcore_add_folder_to_playlist(
+    ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_add_track_to_playlist(
+    ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_add_tracks_to_favorites(
+    ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_add_tracks_to_playlist(
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_clear_device_settings(
     ): Short
@@ -1174,7 +1192,16 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_add_folder_to_playlist() != 23866.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_add_track_to_playlist() != 30069.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_add_tracks_to_favorites() != 60712.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_add_tracks_to_playlist() != 51686.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_clear_device_settings() != 50723.toShort()) {
@@ -1698,7 +1725,13 @@ private class JavaLangRefCleanable(
 }
 public interface JuelingCoreInterface {
     
+    fun `addFolderToPlaylist`(`playlistId`: kotlin.Long, `disk`: kotlin.Int, `idx`: kotlin.Int, `folderName`: kotlin.String, `fullPath`: kotlin.String)
+    
     fun `addTrackToPlaylist`(`playlistId`: kotlin.Long, `track`: QueueTrack)
+    
+    fun `addTracksToFavorites`(`tracks`: List<QueueTrack>)
+    
+    fun `addTracksToPlaylist`(`playlistId`: kotlin.Long, `tracks`: List<QueueTrack>)
     
     fun `clearDeviceSettings`()
     
@@ -1875,12 +1908,45 @@ open class JuelingCore: Disposable, AutoCloseable, JuelingCoreInterface {
         }
     }
 
+    override fun `addFolderToPlaylist`(`playlistId`: kotlin.Long, `disk`: kotlin.Int, `idx`: kotlin.Int, `folderName`: kotlin.String, `fullPath`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_add_folder_to_playlist(
+        it, FfiConverterLong.lower(`playlistId`),FfiConverterInt.lower(`disk`),FfiConverterInt.lower(`idx`),FfiConverterString.lower(`folderName`),FfiConverterString.lower(`fullPath`),_status)
+}
+    }
+    
+    
+
     override fun `addTrackToPlaylist`(`playlistId`: kotlin.Long, `track`: QueueTrack)
         = 
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_add_track_to_playlist(
         it, FfiConverterLong.lower(`playlistId`),FfiConverterTypeQueueTrack.lower(`track`),_status)
+}
+    }
+    
+    
+
+    override fun `addTracksToFavorites`(`tracks`: List<QueueTrack>)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_add_tracks_to_favorites(
+        it, FfiConverterSequenceTypeQueueTrack.lower(`tracks`),_status)
+}
+    }
+    
+    
+
+    override fun `addTracksToPlaylist`(`playlistId`: kotlin.Long, `tracks`: List<QueueTrack>)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_add_tracks_to_playlist(
+        it, FfiConverterLong.lower(`playlistId`),FfiConverterSequenceTypeQueueTrack.lower(`tracks`),_status)
 }
     }
     

@@ -17,14 +17,44 @@ import com.jueling.audio.ui.theme.*
 import uniffi.jueling_core.PlaylistSummary
 import uniffi.jueling_core.QueueTrack
 
+data class FolderAddTarget(
+    val disk: Int,
+    val idx: Int,
+    val folderName: String,
+    val fullPath: String
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddToPlaylistSheet(
-    track: QueueTrack,
+    tracks: List<QueueTrack> = emptyList(),
+    folderTarget: FolderAddTarget? = null,
     playlists: List<PlaylistSummary>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onDone: () -> Unit = {}
 ) {
     var newName by remember { mutableStateOf("") }
+    val subtitleText = when {
+        folderTarget != null -> "整个文件夹：${folderTarget.folderName}"
+        tracks.size > 1 -> "已选 ${tracks.size} 首曲目"
+        else -> tracks.firstOrNull()?.title.orEmpty()
+    }
+
+    fun applyToPlaylist(playlistId: Long) {
+        when {
+            folderTarget != null -> CoreRepository.addFolderToPlaylist(
+                playlistId,
+                folderTarget.disk,
+                folderTarget.idx,
+                folderTarget.folderName,
+                folderTarget.fullPath
+            )
+            tracks.size == 1 -> CoreRepository.addTrackToPlaylist(playlistId, tracks[0])
+            tracks.isNotEmpty() -> CoreRepository.addTracksToPlaylist(playlistId, tracks)
+        }
+        onDone()
+        onDismiss()
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CardDark) {
         Column(
@@ -35,16 +65,15 @@ fun AddToPlaylistSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("添加到歌单", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AmberGold)
-            Text(track.title, fontSize = 12.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitleText.isNotEmpty()) {
+                Text(subtitleText, fontSize = 12.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
 
             playlists.forEach { pl ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            CoreRepository.addTrackToPlaylist(pl.id, track)
-                            onDismiss()
-                        },
+                        .clickable { applyToPlaylist(pl.id) },
                     color = BgObsidian,
                     shape = RoundedCornerShape(11.dp),
                     border = BorderStroke(1.dp, CardBorder)
@@ -72,8 +101,11 @@ fun AddToPlaylistSheet(
                     onClick = {
                         if (newName.isNotBlank()) {
                             val id = CoreRepository.createPlaylist(newName.trim())
-                            if (id != null) CoreRepository.addTrackToPlaylist(id, track)
-                            onDismiss()
+                            if (id != null) {
+                                applyToPlaylist(id)
+                            } else {
+                                onDismiss()
+                            }
                         }
                     },
                     modifier = Modifier.height(42.dp),

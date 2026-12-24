@@ -312,7 +312,7 @@ fun PlayerScreen(
 
     if (showAddSheet) {
         AddToPlaylistSheet(
-            track = currentQueueTrack,
+            tracks = listOf(currentQueueTrack),
             playlists = snapshot.playlists,
             onDismiss = { showAddSheet = false }
         )

@@ -1,7 +1,9 @@
 package com.jueling.audio.ui.sources
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,6 +22,7 @@ import com.jueling.audio.bridge.CoreRepository
 import com.jueling.audio.ui.components.AddToPlaylistSheet
 import com.jueling.audio.ui.components.CompactChipButton
 import com.jueling.audio.ui.components.CompactTextField
+import com.jueling.audio.ui.components.FolderAddTarget
 import com.jueling.audio.ui.components.NasConfigSheet
 import com.jueling.audio.ui.components.SegmentSwitcher
 import com.jueling.audio.ui.theme.*
@@ -27,16 +30,25 @@ import uniffi.jueling_core.AppSnapshot
 import uniffi.jueling_core.MediaItem
 import uniffi.jueling_core.QueueTrack
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SourcesScreen(snapshot: AppSnapshot) {
     var searchText by remember { mutableStateOf("") }
     var showNasSheet by remember { mutableStateOf(false) }
-    var favTarget by remember { mutableStateOf<QueueTrack?>(null) }
+    var favTarget by remember { mutableStateOf<List<QueueTrack>?>(null) }
+    var folderTarget by remember { mutableStateOf<FolderAddTarget?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
     var rootSegment by remember { mutableStateOf(0) } // 0 = 设备目录, 1 = NAS
+    var multiSelectMode by remember { mutableStateOf(false) }
+    val selectedTracks = remember { mutableStateMapOf<String, QueueTrack>() }
     val pendingNas by CoreRepository.pendingNasTargets.collectAsState()
 
     val isAtRoot = snapshot.browser.currentDisk < 0 && !snapshot.browser.isSearchMode
+
+    LaunchedEffect(snapshot.browser.currentDisk, snapshot.browser.currentDirIdx, snapshot.browser.isSearchMode) {
+        multiSelectMode = false
+        selectedTracks.clear()
+    }
 
     LaunchedEffect(pendingNas) {
         if (pendingNas.isNotEmpty()) {
@@ -172,6 +184,17 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                         )
+                        if (snapshot.browser.items.any { !it.isDir }) {
+                            CompactChipButton(
+                                text = if (multiSelectMode) "取消" else "多选",
+                                accent = multiSelectMode,
+                                onClick = {
+                                    multiSelectMode = !multiSelectMode
+                                    if (!multiSelectMode) selectedTracks.clear()
+                                },
+                                height = 30.dp
+                            )
+                        }
                     }
                 }
             }
@@ -392,6 +415,73 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     )
                 }
             }
+            if (multiSelectMode) {
+                val allSelected = fileTracks.isNotEmpty() && fileTracks.all {
+                    selectedTracks.containsKey("${it.disk}|${it.idx}|${it.title}")
+                }
+                Surface(
+                    color = CardDark,
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "已选 ${selectedTracks.size} 首",
+                            color = AmberGold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactChipButton(
+                            text = if (allSelected) "全不选" else "全选",
+                            onClick = {
+                                if (allSelected) {
+                                    selectedTracks.clear()
+                                } else {
+                                    fileTracks.forEach { t ->
+                                        selectedTracks["${t.disk}|${t.idx}|${t.title}"] = t
+                                    }
+                                }
+                            },
+                            height = 32.dp
+                        )
+                        CompactChipButton(
+                            text = "收藏",
+                            icon = Icons.Default.FavoriteBorder,
+                            enabled = selectedTracks.isNotEmpty(),
+                            onClick = {
+                                CoreRepository.addTracksToFavorites(selectedTracks.values.toList())
+                                multiSelectMode = false
+                                selectedTracks.clear()
+                            },
+                            height = 32.dp
+                        )
+                        CompactChipButton(
+                            text = "加歌单",
+                            icon = Icons.Default.PlaylistAdd,
+                            accent = true,
+                            enabled = selectedTracks.isNotEmpty(),
+                            onClick = { favTarget = selectedTracks.values.toList() },
+                            height = 32.dp
+                        )
+                        if (snapshot.browser.isSearchMode) {
+                            CompactChipButton(
+                                text = "取消",
+                                onClick = {
+                                    multiSelectMode = false
+                                    selectedTracks.clear()
+                                },
+                                height = 32.dp
+                            )
+                        }
+                    }
+                }
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 itemsIndexed(items) { _, item ->
                     val trackSrc = item.subtitle.ifEmpty { snapshot.browser.currentPathLabel.ifEmpty { "设备" } }
@@ -403,24 +493,36 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                         idx = item.idx,
                         dirPath = trackSrc
                     )
+                    val trackKey = "${item.disk}|${item.idx}|${item.title}"
+                    val isSelected = selectedTracks.containsKey(trackKey)
                     Surface(
-                        color = CardDark,
+                        color = if (multiSelectMode && isSelected) AmberGold.copy(alpha = 0.08f) else CardDark,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, CardBorder),
+                        border = BorderStroke(1.dp, if (multiSelectMode && isSelected) AmberGold.copy(alpha = 0.45f) else CardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (item.isDir) {
-                                    CoreRepository.openDir(item.disk, item.idx)
-                                } else {
-                                    val idxInFiles = fileTracks.indexOfFirst { it.disk == item.disk && it.idx == item.idx }.coerceAtLeast(0)
-                                    CoreRepository.playDirTrack(
-                                        snapshot.browser.currentPathLabel.ifEmpty { "目录" },
-                                        fileTracks,
-                                        idxInFiles.toUInt()
-                                    )
+                            .combinedClickable(
+                                onClick = {
+                                    if (item.isDir) {
+                                        if (!multiSelectMode) CoreRepository.openDir(item.disk, item.idx)
+                                    } else if (multiSelectMode) {
+                                        if (isSelected) selectedTracks.remove(trackKey) else selectedTracks[trackKey] = track
+                                    } else {
+                                        val idxInFiles = fileTracks.indexOfFirst { it.disk == item.disk && it.idx == item.idx }.coerceAtLeast(0)
+                                        CoreRepository.playDirTrack(
+                                            snapshot.browser.currentPathLabel.ifEmpty { "目录" },
+                                            fileTracks,
+                                            idxInFiles.toUInt()
+                                        )
+                                    }
+                                },
+                                onLongClick = {
+                                    if (!item.isDir) {
+                                        multiSelectMode = true
+                                        selectedTracks[trackKey] = track
+                                    }
                                 }
-                            }
+                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -433,9 +535,18 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    if (item.isDir) Icons.Default.Folder else Icons.Default.MusicNote,
+                                    when {
+                                        item.isDir -> Icons.Default.Folder
+                                        multiSelectMode && isSelected -> Icons.Default.CheckCircle
+                                        multiSelectMode -> Icons.Default.RadioButtonUnchecked
+                                        else -> Icons.Default.MusicNote
+                                    },
                                     contentDescription = null,
-                                    tint = if (item.isDir) AmberGold else TextMuted
+                                    tint = when {
+                                        item.isDir -> AmberGold
+                                        multiSelectMode && isSelected -> AmberGold
+                                        else -> TextMuted
+                                    }
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -457,7 +568,30 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                                     }
                                 }
                             }
-                            if (!item.isDir) {
+                            if (item.isDir && !multiSelectMode) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            val curPath = snapshot.browser.currentPathLabel
+                                            val full = if (curPath.isEmpty() || curPath == "根目录" || curPath == "设备目录") {
+                                                item.title
+                                            } else {
+                                                "$curPath / ${item.title}"
+                                            }
+                                            folderTarget = FolderAddTarget(item.disk, item.idx, item.title, full)
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.PlaylistAdd,
+                                            contentDescription = "整个文件夹加入歌单",
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
+                                }
+                            } else if (!item.isDir && !multiSelectMode) {
                                 Row {
                                     IconButton(onClick = { CoreRepository.toggleQuickFavorite(track) }, modifier = Modifier.size(32.dp)) {
                                         Icon(
@@ -467,7 +601,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                    IconButton(onClick = { favTarget = track }, modifier = Modifier.size(32.dp)) {
+                                    IconButton(onClick = { favTarget = listOf(track) }, modifier = Modifier.size(32.dp)) {
                                         Icon(Icons.Default.PlaylistAdd, contentDescription = "加入歌单", tint = TextMuted, modifier = Modifier.size(18.dp))
                                     }
                                 }
@@ -482,8 +616,23 @@ fun SourcesScreen(snapshot: AppSnapshot) {
     if (showNasSheet) {
         NasConfigSheet(onDismiss = { showNasSheet = false })
     }
-    favTarget?.let { t ->
-        AddToPlaylistSheet(track = t, playlists = snapshot.playlists, onDismiss = { favTarget = null })
+    favTarget?.let { list ->
+        AddToPlaylistSheet(
+            tracks = list,
+            playlists = snapshot.playlists,
+            onDismiss = { favTarget = null },
+            onDone = {
+                multiSelectMode = false
+                selectedTracks.clear()
+            }
+        )
+    }
+    folderTarget?.let { folder ->
+        AddToPlaylistSheet(
+            folderTarget = folder,
+            playlists = snapshot.playlists,
+            onDismiss = { folderTarget = null }
+        )
     }
     deleteTarget?.let { target ->
         AlertDialog(

@@ -56,6 +56,15 @@ struct IndexCrawlJob {
     pending_signature: String,
 }
 
+struct FolderAddJob {
+    playlist_id: i64,
+    folder_name: String,
+    queue: VecDeque<(i32, i32, String)>,
+    visited: HashSet<(i32, i32)>,
+    collected_tracks: Vec<QueueTrack>,
+    current_dir: Option<(i32, i32, String)>,
+}
+
 struct InnerState {
     snapshot: AppSnapshot,
     scheduler: QueueScheduler,
@@ -67,6 +76,7 @@ struct InnerState {
     path_stack: Vec<String>,
     root_disks: HashMap<i32, String>,
     index_crawl: Option<IndexCrawlJob>,
+    folder_add: Option<FolderAddJob>,
     pending_manual_index: bool,
     startup_index_done: bool,
 }
@@ -126,6 +136,7 @@ impl JuelingCore {
             path_stack: Vec::new(),
             root_disks: HashMap::new(),
             index_crawl: None,
+            folder_add: None,
             pending_manual_index: false,
             startup_index_done: false,
         }));
@@ -443,6 +454,83 @@ impl JuelingCore {
         }
         let _ = self.storage.add_track_to_playlist(playlist_id, &track);
         self.refresh_playlists_snapshot();
+    }
+
+    pub fn add_tracks_to_playlist(&self, playlist_id: i64, mut tracks: Vec<QueueTrack>) {
+        for t in &mut tracks {
+            if !t.dir_path.contains(" / ") {
+                if let Some(full) = self.storage.lookup_full_path(t.disk, t.idx, &t.title) {
+                    t.dir_path = full.clone();
+                    if t.source_name.is_empty() {
+                        t.source_name = full;
+                    }
+                }
+            }
+        }
+        let added = self.storage.add_tracks_to_playlist(playlist_id, &tracks).unwrap_or(0);
+        self.refresh_playlists_snapshot();
+        self.callback.on_toast(if added > 0 {
+            format!("已将 {added} 首曲目加入歌单")
+        } else {
+            "所选曲目均已在歌单中".to_string()
+        });
+    }
+
+    pub fn add_tracks_to_favorites(&self, tracks: Vec<QueueTrack>) {
+        let fav_id = self
+            .storage
+            .list_playlists()
+            .ok()
+            .and_then(|pls| pls.into_iter().find(|p| p.is_system_fav).map(|p| p.id))
+            .unwrap_or(1);
+        let added = self.storage.add_tracks_to_playlist(fav_id, &tracks).unwrap_or(0);
+        self.refresh_playlists_snapshot();
+        self.callback.on_toast(if added > 0 {
+            format!("♥ 已收藏 {added} 首曲目")
+        } else {
+            "所选曲目均已收藏".to_string()
+        });
+    }
+
+    pub fn add_folder_to_playlist(
+        &self,
+        playlist_id: i64,
+        disk: i32,
+        idx: i32,
+        folder_name: String,
+        full_path: String,
+    ) {
+        let indexed = self.storage.query_tracks_under_path(disk, &full_path);
+        if !indexed.is_empty() {
+            let added = self.storage.add_tracks_to_playlist(playlist_id, &indexed).unwrap_or(0);
+            self.refresh_playlists_snapshot();
+            self.callback.on_toast(if added > 0 {
+                format!("已将「{folder_name}」共 {added} 首曲目加入歌单")
+            } else {
+                format!("「{folder_name}」曲目均已在歌单中")
+            });
+            return;
+        }
+        {
+            let mut st = self.state.lock().unwrap();
+            if st.index_crawl.is_some() || st.folder_add.is_some() {
+                drop(st);
+                self.callback.on_toast("正在后台扫描目录，请稍候再试".to_string());
+                return;
+            }
+            let mut visited = HashSet::new();
+            visited.insert((disk, idx));
+            st.folder_add = Some(FolderAddJob {
+                playlist_id,
+                folder_name: folder_name.clone(),
+                queue: VecDeque::new(),
+                visited,
+                collected_tracks: Vec::new(),
+                current_dir: Some((disk, idx, full_path)),
+            });
+        }
+        self.callback.on_toast(format!("正在读取「{folder_name}」并加入歌单..."));
+        self.send_raw(cmd_ldir(disk, idx));
     }
 
     pub fn remove_track_from_playlist(&self, playlist_id: i64, index: u32) {
@@ -809,7 +897,7 @@ fn handle_frame(
     match frame {
         InboundFrame::Ldir(ldir) => {
             let mut st = state.lock().unwrap();
-            if st.index_crawl.is_some() {
+            if st.index_crawl.is_some() || st.folder_add.is_some() {
                 return;
             }
             st.snapshot.browser.current_disk = ldir.disk;
@@ -869,6 +957,27 @@ fn handle_frame(
                 }
                 return;
             }
+            if let Some(job) = st.folder_add.as_mut() {
+                if let Some((cur_disk, _, cur_path)) = job.current_dir.as_ref() {
+                    if item.disk == *cur_disk {
+                        if is_dir {
+                            if !job.visited.contains(&(item.disk, item.idx)) {
+                                job.queue.push_back((item.disk, item.idx, format!("{cur_path} / {}", item.name)));
+                            }
+                        } else {
+                            job.collected_tracks.push(QueueTrack {
+                                title: item.name,
+                                source_name: cur_path.clone(),
+                                fmt_label: String::new(),
+                                disk: item.disk,
+                                idx: item.idx,
+                                dir_path: cur_path.clone(),
+                            });
+                        }
+                    }
+                }
+                return;
+            }
             if let Some(job) = st.validation.as_mut() {
                 if !is_dir {
                     job.current_matches.push((item.disk, item.idx, item.name));
@@ -915,9 +1024,12 @@ fn handle_frame(
             let _ = cmd_tx.try_send(cmd_pdir(0, 0));
         }
         InboundFrame::Noti => {
-            let has_crawl = state.lock().unwrap().index_crawl.is_some();
-            if has_crawl {
+            if state.lock().unwrap().index_crawl.is_some() {
                 advance_index_crawl(state, storage, cb, cmd_tx);
+                return;
+            }
+            if state.lock().unwrap().folder_add.is_some() {
+                advance_folder_add(state, storage, cb, cmd_tx);
                 return;
             }
             let has_validation = state.lock().unwrap().validation.is_some();
@@ -928,9 +1040,12 @@ fn handle_frame(
             maybe_start_index_after_root(state, storage, cb, cmd_tx);
         }
         InboundFrame::NoFile => {
-            let has_crawl = state.lock().unwrap().index_crawl.is_some();
-            if has_crawl {
+            if state.lock().unwrap().index_crawl.is_some() {
                 advance_index_crawl(state, storage, cb, cmd_tx);
+                return;
+            }
+            if state.lock().unwrap().folder_add.is_some() {
+                advance_folder_add(state, storage, cb, cmd_tx);
                 return;
             }
             let has_validation = state.lock().unwrap().validation.is_some();
@@ -1303,5 +1418,56 @@ fn advance_index_crawl(
     }
     if restore_root {
         let _ = cmd_tx.try_send(cmd_pdir(0, 0));
+    }
+}
+
+fn advance_folder_add(
+    state: &Arc<Mutex<InnerState>>,
+    storage: &Arc<Storage>,
+    cb: &Arc<dyn CoreCallback>,
+    cmd_tx: &mpsc::Sender<String>,
+) {
+    let mut next_cmd: Option<String> = None;
+    let mut finish_msg: Option<String> = None;
+    let mut snap_to_emit: Option<AppSnapshot> = None;
+
+    {
+        let mut st = state.lock().unwrap();
+        let Some(mut job) = st.folder_add.take() else {
+            return;
+        };
+        while let Some((d, idx, p)) = job.queue.pop_front() {
+            if job.visited.insert((d, idx)) {
+                job.current_dir = Some((d, idx, p));
+                next_cmd = Some(cmd_ldir(d, idx));
+                break;
+            }
+        }
+        if next_cmd.is_some() {
+            st.folder_add = Some(job);
+        } else {
+            let added = storage
+                .add_tracks_to_playlist(job.playlist_id, &job.collected_tracks)
+                .unwrap_or(0);
+            if let Ok(pls) = storage.list_playlists() {
+                st.snapshot.playlists = pls;
+            }
+            finish_msg = Some(if added > 0 {
+                format!("已将「{}」共 {added} 首曲目加入歌单", job.folder_name)
+            } else {
+                format!("「{}」中未发现新曲目", job.folder_name)
+            });
+            snap_to_emit = Some(st.snapshot.clone());
+        }
+    }
+
+    if let Some(cmd) = next_cmd {
+        let _ = cmd_tx.try_send(cmd);
+    }
+    if let Some(msg) = finish_msg {
+        cb.on_toast(msg);
+    }
+    if let Some(snap) = snap_to_emit {
+        cb.on_snapshot(snap);
     }
 }

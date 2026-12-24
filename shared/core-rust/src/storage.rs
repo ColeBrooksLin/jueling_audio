@@ -157,6 +157,37 @@ impl Storage {
         })
     }
 
+    pub fn query_tracks_under_path(&self, disk: i32, path_prefix: &str) -> Vec<QueueTrack> {
+        let conn = self.conn.lock().unwrap();
+        let sub_pattern = format!("{path_prefix} / %");
+        let mut stmt = match conn.prepare(
+            "SELECT disk, idx, title, full_path FROM track_index
+             WHERE disk = ?1 AND (full_path = ?2 OR full_path LIKE ?3)
+             ORDER BY id ASC",
+        ) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        let rows = match stmt.query_map(params![disk, path_prefix, sub_pattern], |r| {
+            let d: i32 = r.get(0)?;
+            let idx: i32 = r.get(1)?;
+            let title: String = r.get(2)?;
+            let full_path: String = r.get(3)?;
+            Ok(QueueTrack {
+                title,
+                source_name: full_path.clone(),
+                fmt_label: String::new(),
+                disk: d,
+                idx,
+                dir_path: full_path,
+            })
+        }) {
+            Ok(r) => r,
+            Err(_) => return Vec::new(),
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
     pub fn create_playlist(&self, name: &str) -> Result<i64, CoreError> {
         let conn = self.conn.lock().unwrap();
         let ts = now_sec();
@@ -235,6 +266,52 @@ impl Storage {
             ],
         )?;
         Ok(())
+    }
+
+    pub fn add_tracks_to_playlist(&self, playlist_id: i64, tracks: &[QueueTrack]) -> Result<usize, CoreError> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        let mut next_pos: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlist_id = ?1",
+                params![playlist_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let ts = now_sec();
+        let mut added = 0usize;
+        for track in tracks {
+            let exists: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?1 AND title = ?2 AND source_name = ?3",
+                params![playlist_id, track.title, track.source_name],
+                |r| r.get(0),
+            )?;
+            if exists > 0 {
+                continue;
+            }
+            tx.execute(
+                "INSERT INTO playlist_tracks (playlist_id, position, title, source_name, fmt_label, disk, idx, dir_path, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    playlist_id,
+                    next_pos,
+                    track.title,
+                    track.source_name,
+                    track.fmt_label,
+                    track.disk,
+                    track.idx,
+                    track.dir_path,
+                    ts
+                ],
+            )?;
+            next_pos += 1;
+            added += 1;
+        }
+        if added > 0 {
+            tx.execute("UPDATE playlists SET updated_at = ?1 WHERE id = ?2", params![ts, playlist_id])?;
+        }
+        tx.commit()?;
+        Ok(added)
     }
 
     pub fn remove_track_at(&self, playlist_id: i64, index: u32) -> Result<(), CoreError> {

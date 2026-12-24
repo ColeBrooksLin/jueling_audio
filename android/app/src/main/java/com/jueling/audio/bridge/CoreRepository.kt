@@ -151,6 +151,12 @@ object CoreRepository {
     fun toggleQuickFavorite(track: QueueTrack) = core?.toggleQuickFavorite(track)
     fun addTrackToPlaylist(playlistId: Long, track: QueueTrack) =
         core?.addTrackToPlaylist(playlistId, track)
+    fun addTracksToPlaylist(playlistId: Long, tracks: List<QueueTrack>) =
+        core?.addTracksToPlaylist(playlistId, tracks)
+    fun addTracksToFavorites(tracks: List<QueueTrack>) =
+        core?.addTracksToFavorites(tracks)
+    fun addFolderToPlaylist(playlistId: Long, disk: Int, idx: Int, folderName: String, fullPath: String) =
+        core?.addFolderToPlaylist(playlistId, disk, idx, folderName, fullPath)
     fun removeTrackFromPlaylist(playlistId: Long, index: UInt) =
         core?.removeTrackFromPlaylist(playlistId, index)
     fun validatePlaylist(playlistId: Long) = core?.validatePlaylist(playlistId)
