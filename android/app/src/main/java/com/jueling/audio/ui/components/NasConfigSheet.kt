@@ -34,7 +34,7 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
             isScanning = false
             scanHint = null
             discoveredShares = shares
-            shares.forEach { if (!selected.containsKey(it)) selected[it] = true }
+            shares.forEach { if (!selected.containsKey(it)) selected[it] = false }
         }
     }
 
@@ -52,68 +52,63 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("添加 / 管理 NAS 播放源", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AmberGold)
-            OutlinedTextField(
-                value = ip,
-                onValueChange = { ip = it },
-                label = { Text("NAS 服务器 IP") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = user,
-                    onValueChange = { user = it },
-                    label = { Text("用户名") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("密码") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    isScanning = true
-                    scanHint = null
-                    CoreRepository.scanNasShares(ip, user, pass)
-                },
-                enabled = !isScanning,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(if (isScanning) "正在扫描共享卷..." else "扫描共享卷 (:NASV:)")
-            }
-
-            scanHint?.let { hint ->
-                Text(hint, fontSize = 11.sp, color = AmberGold)
-            }
-
-            OutlinedTextField(
-                value = manualShare,
-                onValueChange = { manualShare = it },
-                label = { Text("手动输入共享卷名（可选，如 data）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (discoveredShares.isNotEmpty()) {
-                Text("选择要挂载的共享卷（挂载后可在媒体源中浏览子目录）：", fontSize = 12.sp, color = TextMuted)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState())
+                OutlinedTextField(
+                    value = ip,
+                    onValueChange = { ip = it },
+                    label = { Text("NAS 服务器 IP") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        label = { Text("用户名") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("密码") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        isScanning = true
+                        scanHint = null
+                        CoreRepository.scanNasShares(ip, user, pass)
+                    },
+                    enabled = !isScanning,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
+                    Text(if (isScanning) "正在扫描共享卷..." else "扫描共享卷 (:NASV:)")
+                }
+
+                scanHint?.let { hint ->
+                    Text(hint, fontSize = 11.sp, color = AmberGold)
+                }
+
+                if (discoveredShares.isNotEmpty()) {
+                    Text("勾选要挂载的共享卷：", fontSize = 12.sp, color = TextMuted)
                     discoveredShares.forEach { share ->
                         val checked = selected[share] ?: false
                         Row(
@@ -128,6 +123,14 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                             Checkbox(checked = checked, onCheckedChange = { selected[share] = it })
                         }
                     }
+                } else {
+                    OutlinedTextField(
+                        value = manualShare,
+                        onValueChange = { manualShare = it },
+                        label = { Text("手动输入共享卷名（可选，如 data）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
@@ -142,7 +145,7 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                         CoreRepository.mountNasShares(ip, user, pass, chosen)
                         onDismiss()
                     } else {
-                        scanHint = "请先扫描并勾选共享卷，或手动输入共享卷名"
+                        scanHint = "请至少勾选一个共享卷（如 data）"
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
