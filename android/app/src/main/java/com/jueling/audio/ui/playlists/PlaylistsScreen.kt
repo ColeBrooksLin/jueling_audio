@@ -42,7 +42,7 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
         val invalidCount = tracks.count { t ->
             snapshot.invalidTrackKeys.contains("${pl.id}|${t.title}|${t.disk}|${t.idx}")
         }
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { selectedPlaylist = null }) {
                     Text("← 全部歌单", color = AmberGold)
@@ -150,7 +150,7 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
     val favPlaylist = snapshot.playlists.firstOrNull { it.isSystemFav } ?: snapshot.playlists.firstOrNull()
     val customPlaylists = snapshot.playlists.filter { it.id != favPlaylist?.id }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("我的歌单", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Surface(
