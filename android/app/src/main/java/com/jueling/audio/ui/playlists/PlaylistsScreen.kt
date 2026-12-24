@@ -29,7 +29,7 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
     var newPlaylistName by remember { mutableStateOf("") }
 
     if (selectedPlaylist != null) {
-        val pl = selectedPlaylist!!
+        val pl = snapshot.playlists.find { it.id == selectedPlaylist!!.id } ?: selectedPlaylist!!
         LaunchedEffect(pl.id, snapshot.playlists) {
             tracks = CoreRepository.getPlaylistTracks(pl.id)
         }

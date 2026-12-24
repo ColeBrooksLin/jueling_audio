@@ -82,6 +82,30 @@ impl QueueScheduler {
         self.state.queue_source_name.clear();
     }
 
+    /// Replace tracks when the underlying playlist is modified, preserving current track highlight if possible.
+    pub fn replace_tracks_preserving_current(&mut self, tracks: Vec<QueueTrack>) {
+        let prev = self.current_track().cloned();
+        self.state.tracks = tracks;
+        if self.state.tracks.is_empty() {
+            self.state.current_index = 0;
+            return;
+        }
+        if let Some(p) = prev {
+            if let Some(pos) = self
+                .state
+                .tracks
+                .iter()
+                .position(|t| (t.disk == p.disk && t.idx == p.idx) || t.title == p.title)
+            {
+                self.state.current_index = pos as u32;
+                return;
+            }
+        }
+        if (self.state.current_index as usize) >= self.state.tracks.len() {
+            self.state.current_index = (self.state.tracks.len() - 1) as u32;
+        }
+    }
+
     /// Manual "Next" button in playlist mode: always advances even during SingleLoop.
     pub fn advance_next_manual(&mut self) -> Option<&QueueTrack> {
         let len = self.state.tracks.len();

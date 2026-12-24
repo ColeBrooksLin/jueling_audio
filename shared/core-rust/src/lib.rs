@@ -14,6 +14,7 @@ use protocol::*;
 use queue::QueueScheduler;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use storage::Storage;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
@@ -28,12 +29,21 @@ pub trait CoreCallback: Send + Sync {
     fn on_nas_shares_found(&self, ip: String, shares: Vec<String>);
 }
 
+struct PendingPlay {
+    disk: i32,
+    idx: i32,
+    title: String,
+    sent_at: Instant,
+    auto_skip_attempts: u32,
+}
+
 struct InnerState {
     snapshot: AppSnapshot,
     scheduler: QueueScheduler,
     cover_front: bool,
     pending_nas_ip: String,
     pending_nas_shares: Vec<String>,
+    pending_play: Option<PendingPlay>,
 }
 
 #[derive(uniffi::Object)]
@@ -86,6 +96,7 @@ impl JuelingCore {
             cover_front: true,
             pending_nas_ip: String::new(),
             pending_nas_shares: Vec::new(),
+            pending_play: None,
         }));
         let cb: Arc<dyn CoreCallback> = Arc::from(callback);
 
@@ -319,13 +330,19 @@ impl JuelingCore {
             .unwrap_or_else(|| "歌单".to_string());
         let cmd = {
             let mut st = self.state.lock().unwrap();
-            let c = st
-                .scheduler
-                .load_queue(name, true, tracks, start_index)
-                .map(|t| cmd_pone(t.disk, t.idx));
+            let c = st.scheduler.load_queue(name, true, tracks, start_index).cloned();
             st.snapshot.queue = st.scheduler.state().clone();
             let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
-            c
+            if let Some(ref t) = c {
+                st.pending_play = Some(PendingPlay {
+                    disk: t.disk,
+                    idx: t.idx,
+                    title: t.title.clone(),
+                    sent_at: Instant::now(),
+                    auto_skip_attempts: 0,
+                });
+            }
+            c.map(|t| cmd_pone(t.disk, t.idx))
         };
         if let Some(c) = cmd {
             self.send_raw(c);
@@ -336,13 +353,19 @@ impl JuelingCore {
     pub fn play_dir_track(&self, dir_name: String, tracks: Vec<QueueTrack>, start_index: u32) {
         let cmd = {
             let mut st = self.state.lock().unwrap();
-            let c = st
-                .scheduler
-                .load_queue(dir_name, false, tracks, start_index)
-                .map(|t| cmd_pone(t.disk, t.idx));
+            let c = st.scheduler.load_queue(dir_name, false, tracks, start_index).cloned();
             st.snapshot.queue = st.scheduler.state().clone();
             let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
-            c
+            if let Some(ref t) = c {
+                st.pending_play = Some(PendingPlay {
+                    disk: t.disk,
+                    idx: t.idx,
+                    title: t.title.clone(),
+                    sent_at: Instant::now(),
+                    auto_skip_attempts: 0,
+                });
+            }
+            c.map(|t| cmd_pone(t.disk, t.idx))
         };
         if let Some(c) = cmd {
             self.send_raw(c);
@@ -353,10 +376,19 @@ impl JuelingCore {
     pub fn play_queue_index(&self, index: u32) {
         let cmd = {
             let mut st = self.state.lock().unwrap();
-            let c = st.scheduler.select_index(index).map(|t| cmd_pone(t.disk, t.idx));
+            let c = st.scheduler.select_index(index).cloned();
             st.snapshot.queue = st.scheduler.state().clone();
             let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
-            c
+            if let Some(ref t) = c {
+                st.pending_play = Some(PendingPlay {
+                    disk: t.disk,
+                    idx: t.idx,
+                    title: t.title.clone(),
+                    sent_at: Instant::now(),
+                    auto_skip_attempts: 0,
+                });
+            }
+            c.map(|t| cmd_pone(t.disk, t.idx))
         };
         if let Some(c) = cmd {
             self.send_raw(c);
@@ -390,11 +422,21 @@ impl JuelingCore {
         let maybe_cmd = {
             let mut st = self.state.lock().unwrap();
             if st.scheduler.state().is_from_playlist {
-                let c = st.scheduler.advance_next_manual().map(|t| cmd_pone(t.disk, t.idx));
+                let c = st.scheduler.advance_next_manual().cloned();
                 st.snapshot.queue = st.scheduler.state().clone();
                 let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
-                c
+                if let Some(ref t) = c {
+                    st.pending_play = Some(PendingPlay {
+                        disk: t.disk,
+                        idx: t.idx,
+                        title: t.title.clone(),
+                        sent_at: Instant::now(),
+                        auto_skip_attempts: 0,
+                    });
+                }
+                c.map(|t| cmd_pone(t.disk, t.idx))
             } else {
+                st.pending_play = None;
                 None
             }
         };
@@ -411,11 +453,21 @@ impl JuelingCore {
         let maybe_cmd = {
             let mut st = self.state.lock().unwrap();
             if st.scheduler.state().is_from_playlist {
-                let c = st.scheduler.advance_prev().map(|t| cmd_pone(t.disk, t.idx));
+                let c = st.scheduler.advance_prev().cloned();
                 st.snapshot.queue = st.scheduler.state().clone();
                 let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
-                c
+                if let Some(ref t) = c {
+                    st.pending_play = Some(PendingPlay {
+                        disk: t.disk,
+                        idx: t.idx,
+                        title: t.title.clone(),
+                        sent_at: Instant::now(),
+                        auto_skip_attempts: 0,
+                    });
+                }
+                c.map(|t| cmd_pone(t.disk, t.idx))
             } else {
+                st.pending_play = None;
                 None
             }
         };
@@ -529,6 +581,16 @@ impl JuelingCore {
     fn refresh_playlists_snapshot(&self) {
         if let Ok(pls) = self.storage.list_playlists() {
             let mut st = self.state.lock().unwrap();
+            if st.scheduler.state().is_from_playlist {
+                let src_name = st.scheduler.state().queue_source_name.clone();
+                if let Some(pl) = pls.iter().find(|p| p.name == src_name) {
+                    if let Ok(tracks) = self.storage.get_playlist_tracks(pl.id) {
+                        st.scheduler.replace_tracks_preserving_current(tracks);
+                        st.snapshot.queue = st.scheduler.state().clone();
+                        let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+                    }
+                }
+            }
             st.snapshot.playlists = pls;
             let cur_title = st.snapshot.player.track_title.clone();
             st.snapshot.player.is_current_fav = self.storage.is_favorite(&cur_title).unwrap_or(false);
@@ -596,7 +658,35 @@ fn handle_frame(
             cb.on_toast("NAS 设置成功，已添加到媒体源".to_string());
             let _ = cmd_tx.try_send(cmd_pdir(0, 0));
         }
-        InboundFrame::NoFile => cb.on_toast("没有音乐文件".to_string()),
+        InboundFrame::NoFile => {
+            let mut st = state.lock().unwrap();
+            if let Some(pending) = st.pending_play.take() {
+                let toast = format!("路径已失效，已跳过：《{}》", pending.title);
+                let total = st.scheduler.state().tracks.len() as u32;
+                let can_skip = st.scheduler.state().is_from_playlist && total > 1 && pending.auto_skip_attempts + 1 < total;
+                if can_skip {
+                    if let Some(next) = st.scheduler.advance_next_manual().cloned() {
+                        st.snapshot.queue = st.scheduler.state().clone();
+                        let _ = storage.save_queue_snapshot(&st.snapshot.queue);
+                        st.pending_play = Some(PendingPlay {
+                            disk: next.disk,
+                            idx: next.idx,
+                            title: next.title.clone(),
+                            sent_at: Instant::now(),
+                            auto_skip_attempts: pending.auto_skip_attempts + 1,
+                        });
+                        let _ = cmd_tx.try_send(cmd_pone(next.disk, next.idx));
+                    }
+                }
+                let snap = st.snapshot.clone();
+                drop(st);
+                cb.on_toast(toast);
+                cb.on_snapshot(snap);
+            } else {
+                drop(st);
+                cb.on_toast("没有音乐文件".to_string());
+            }
+        }
         InboundFrame::ResyncDlna => cb.on_toast("请前往音乐 APP 重连 DLNA".to_string()),
         InboundFrame::Cleared => cb.on_toast("清除设置成功，请重新拔插 USB 或挂载 NAS".to_string()),
         InboundFrame::Info(info) => {
@@ -631,6 +721,37 @@ fn handle_frame(
             st.snapshot.settings.dsd_filter_index = (info.dsd_filter as u8).saturating_sub(b'0').min(1);
 
             let is_playing_now = st.snapshot.player.is_playing;
+            let mut pending_toast: Option<String> = None;
+            if let Some(pending) = st.pending_play.as_ref() {
+                if (info.disk == pending.disk && info.idx == pending.idx)
+                    || (!st.snapshot.player.track_title.is_empty() && st.snapshot.player.track_title == pending.title)
+                {
+                    st.pending_play = None;
+                } else if pending.sent_at.elapsed() >= Duration::from_millis(2500) {
+                    let pending = st.pending_play.take().unwrap();
+                    let total = st.scheduler.state().tracks.len() as u32;
+                    let can_skip = st.scheduler.state().is_from_playlist && total > 1 && pending.auto_skip_attempts + 1 < total;
+                    if can_skip {
+                        if let Some(next) = st.scheduler.advance_next_manual().cloned() {
+                            st.snapshot.queue = st.scheduler.state().clone();
+                            let _ = storage.save_queue_snapshot(&st.snapshot.queue);
+                            st.pending_play = Some(PendingPlay {
+                                disk: next.disk,
+                                idx: next.idx,
+                                title: next.title.clone(),
+                                sent_at: Instant::now(),
+                                auto_skip_attempts: pending.auto_skip_attempts + 1,
+                            });
+                            let _ = cmd_tx.try_send(cmd_pone(next.disk, next.idx));
+                        }
+                        pending_toast = Some(format!("路径已失效，已跳过：《{}》", pending.title));
+                    } else if st.scheduler.state().is_from_playlist {
+                        pending_toast = Some("歌单内曲目路径已失效，请重新从媒体源添加".to_string());
+                    } else {
+                        pending_toast = Some(format!("路径已失效，硬件未切换：《{}》", pending.title));
+                    }
+                }
+            }
             if st.scheduler.sync_from_info(info.disk, info.idx) {
                 st.snapshot.queue = st.scheduler.state().clone();
             }
@@ -640,13 +761,23 @@ fn handle_frame(
                 info.cur_time_sec,
                 info.duration_sec,
                 is_playing_now,
-            ) {
+            ).cloned() {
                 let c = cmd_pone(next.disk, next.idx);
                 st.snapshot.queue = st.scheduler.state().clone();
+                st.pending_play = Some(PendingPlay {
+                    disk: next.disk,
+                    idx: next.idx,
+                    title: next.title.clone(),
+                    sent_at: Instant::now(),
+                    auto_skip_attempts: 0,
+                });
                 let _ = cmd_tx.try_send(c);
             }
             let snap = st.snapshot.clone();
             drop(st);
+            if let Some(msg) = pending_toast {
+                cb.on_toast(msg);
+            }
             cb.on_snapshot(snap);
         }
         _ => {}
