@@ -1,0 +1,186 @@
+use crate::model::{PlayMode, PlayQueueState, QueueTrack};
+use std::time::{Duration, Instant};
+
+/// Manages playlist/folder playback queue and anti-double-skip auto-advance.
+pub struct QueueScheduler {
+    state: PlayQueueState,
+    switch_guard_until: Option<Instant>,
+    last_position_sec: u32,
+    rng_seed: u64,
+}
+
+impl QueueScheduler {
+    pub fn new(initial: Option<PlayQueueState>, play_mode: PlayMode) -> Self {
+        let mut state = initial.unwrap_or_default();
+        state.play_mode = play_mode;
+        Self {
+            state,
+            switch_guard_until: None,
+            last_position_sec: 0,
+            rng_seed: 0x9e37_79b9_7f4a_7c15,
+        }
+    }
+
+    pub fn state(&self) -> &PlayQueueState {
+        &self.state
+    }
+
+    pub fn set_play_mode(&mut self, mode: PlayMode) {
+        self.state.play_mode = mode;
+    }
+
+    pub fn load_queue(&mut self, name: String, is_from_playlist: bool, tracks: Vec<QueueTrack>, start_index: u32) -> Option<&QueueTrack> {
+        self.state.queue_source_name = name;
+        self.state.is_from_playlist = is_from_playlist;
+        self.state.tracks = tracks;
+        self.state.current_index = if self.state.tracks.is_empty() {
+            0
+        } else {
+            start_index.min((self.state.tracks.len() - 1) as u32)
+        };
+        self.arm_guard();
+        self.current_track()
+    }
+
+    pub fn current_track(&self) -> Option<&QueueTrack> {
+        self.state.tracks.get(self.state.current_index as usize)
+    }
+
+    pub fn select_index(&mut self, index: u32) -> Option<&QueueTrack> {
+        if (index as usize) < self.state.tracks.len() {
+            self.state.current_index = index;
+            self.arm_guard();
+            self.current_track()
+        } else {
+            None
+        }
+    }
+
+    pub fn remove_index(&mut self, index: u32) {
+        let idx = index as usize;
+        if idx >= self.state.tracks.len() {
+            return;
+        }
+        self.state.tracks.remove(idx);
+        if self.state.tracks.is_empty() {
+            self.state.current_index = 0;
+        } else if (self.state.current_index as usize) >= self.state.tracks.len() {
+            self.state.current_index = (self.state.tracks.len() - 1) as u32;
+        } else if idx < self.state.current_index as usize {
+            self.state.current_index -= 1;
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.state.tracks.clear();
+        self.state.current_index = 0;
+        self.state.is_from_playlist = false;
+        self.state.queue_source_name.clear();
+    }
+
+    pub fn advance_next(&mut self) -> Option<&QueueTrack> {
+        let len = self.state.tracks.len();
+        if len == 0 {
+            return None;
+        }
+        self.state.current_index = match self.state.play_mode {
+            PlayMode::ListLoop => ((self.state.current_index as usize + 1) % len) as u32,
+            PlayMode::SingleLoop => self.state.current_index,
+            PlayMode::Shuffle => {
+                if len == 1 {
+                    0
+                } else {
+                    self.rng_seed = self.rng_seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let mut next = ((self.rng_seed >> 32) as usize) % len;
+                    if next == self.state.current_index as usize {
+                        next = (next + 1) % len;
+                    }
+                    next as u32
+                }
+            }
+        };
+        self.arm_guard();
+        self.current_track()
+    }
+
+    pub fn advance_prev(&mut self) -> Option<&QueueTrack> {
+        let len = self.state.tracks.len();
+        if len == 0 {
+            return None;
+        }
+        self.state.current_index = if self.state.current_index == 0 {
+            (len - 1) as u32
+        } else {
+            self.state.current_index - 1
+        };
+        self.arm_guard();
+        self.current_track()
+    }
+
+    fn arm_guard(&mut self) {
+        self.switch_guard_until = Some(Instant::now() + Duration::from_millis(1500));
+        self.last_position_sec = 0;
+    }
+
+    /// Evaluate incoming :info: status; returns next track to CMD_PONE if playlist auto-advance triggers.
+    pub fn on_info_tick(
+        &mut self,
+        disk: i32,
+        idx: i32,
+        pos_sec: u32,
+        duration_sec: u32,
+        is_playing: bool,
+    ) -> Option<&QueueTrack> {
+        if !self.state.is_from_playlist || self.state.tracks.is_empty() {
+            self.last_position_sec = pos_sec;
+            return None;
+        }
+        if let Some(until) = self.switch_guard_until {
+            if Instant::now() < until {
+                self.last_position_sec = pos_sec;
+                return None;
+            }
+            self.switch_guard_until = None;
+        }
+
+        let expected = self.current_track()?;
+        let natural_end = duration_sec > 0
+            && self.last_position_sec >= duration_sec.saturating_sub(2)
+            && (pos_sec <= 1 || !is_playing);
+        let drifted = expected.disk != disk || expected.idx != idx;
+
+        self.last_position_sec = pos_sec;
+        if natural_end || drifted {
+            self.advance_next()
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_tracks() -> Vec<QueueTrack> {
+        vec![
+            QueueTrack { title: "T1".into(), source_name: "USB1".into(), fmt_label: "FLAC".into(), disk: 1, idx: 10, dir_path: "/".into() },
+            QueueTrack { title: "T2".into(), source_name: "NAS".into(), fmt_label: "DSD64".into(), disk: 10, idx: 20, dir_path: "/".into() },
+        ]
+    }
+
+    #[test]
+    fn test_guard_prevents_double_skip_and_advances_on_end() {
+        let mut qs = QueueScheduler::new(None, PlayMode::ListLoop);
+        qs.load_queue("Test".into(), true, sample_tracks(), 0);
+
+        // Inside 1500ms guard window: drifted old :info: should NOT trigger skip
+        assert!(qs.on_info_tick(9, 99, 10, 200, true).is_none());
+
+        // Clear guard manually for deterministic unit test
+        qs.switch_guard_until = None;
+        qs.last_position_sec = 199;
+        let next = qs.on_info_tick(1, 10, 0, 200, false).unwrap();
+        assert_eq!(next.title, "T2");
+    }
+}

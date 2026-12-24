@@ -1,0 +1,605 @@
+pub mod error;
+pub mod lyrics;
+pub mod model;
+pub mod protocol;
+pub mod queue;
+pub mod storage;
+pub mod transport;
+
+uniffi::setup_scaffolding!();
+
+use error::CoreError;
+use model::*;
+use protocol::*;
+use queue::QueueScheduler;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use storage::Storage;
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc;
+use transport::control::{spawn_control_loop, ControlEvent};
+use transport::discovery::spawn_discovery;
+use transport::image::ImageFetcher;
+
+#[uniffi::export(callback_interface)]
+pub trait CoreCallback: Send + Sync {
+    fn on_snapshot(&self, snapshot: AppSnapshot);
+    fn on_toast(&self, message: String);
+    fn on_nas_shares_found(&self, ip: String, shares: Vec<String>);
+}
+
+struct InnerState {
+    snapshot: AppSnapshot,
+    scheduler: QueueScheduler,
+    cover_front: bool,
+    pending_nas_ip: String,
+    pending_nas_shares: Vec<String>,
+}
+
+#[derive(uniffi::Object)]
+pub struct JuelingCore {
+    rt: Runtime,
+    storage: Arc<Storage>,
+    image_fetcher: Arc<ImageFetcher>,
+    callback: Arc<dyn CoreCallback>,
+    state: Arc<Mutex<InnerState>>,
+    ip_tx: mpsc::Sender<String>,
+    cmd_tx: mpsc::Sender<String>,
+}
+
+#[uniffi::export]
+impl JuelingCore {
+    #[uniffi::constructor]
+    pub fn new(
+        data_dir: String,
+        cache_dir: String,
+        callback: Box<dyn CoreCallback>,
+    ) -> Result<Arc<Self>, CoreError> {
+        let rt = Runtime::new()?;
+        let db_path = PathBuf::from(&data_dir).join("jueling.db");
+        let storage = Arc::new(Storage::open(&db_path)?);
+        let cover_dir = PathBuf::from(&cache_dir).join("covers");
+        let image_fetcher = Arc::new(ImageFetcher::new(cover_dir.clone()));
+
+        let play_mode = storage.load_play_mode();
+        let saved_queue = storage.load_queue_snapshot().ok().flatten();
+        let scheduler = QueueScheduler::new(saved_queue, play_mode);
+
+        let mut snapshot = AppSnapshot::default();
+        snapshot.playlists = storage.list_playlists()?;
+        snapshot.queue = scheduler.state().clone();
+        snapshot.player.play_mode = play_mode;
+        snapshot.settings.auto_lyrics = storage
+            .get_pref("auto_lyrics")?
+            .map(|v| v == "1")
+            .unwrap_or(true);
+
+        let last_ip = storage.get_pref("last_device_ip")?.unwrap_or_default();
+        let (ip_tx, ip_rx) = mpsc::channel::<String>(8);
+        let (cmd_tx, cmd_rx) = mpsc::channel::<String>(64);
+        let (disc_tx, mut disc_rx) = mpsc::channel(32);
+        let (ctrl_tx, mut ctrl_rx) = mpsc::channel::<ControlEvent>(64);
+
+        let state = Arc::new(Mutex::new(InnerState {
+            snapshot,
+            scheduler,
+            cover_front: true,
+            pending_nas_ip: String::new(),
+            pending_nas_shares: Vec::new(),
+        }));
+        let cb: Arc<dyn CoreCallback> = Arc::from(callback);
+
+        let _guard = rt.enter();
+        spawn_discovery(disc_tx);
+        spawn_control_loop(ip_rx, cmd_rx, ctrl_tx, cover_dir);
+
+        if !last_ip.is_empty() {
+            let _ = ip_tx.try_send(last_ip);
+        }
+
+        // Event aggregator loop
+        let state_ev = Arc::clone(&state);
+        let storage_ev = Arc::clone(&storage);
+        let cb_ev = Arc::clone(&cb);
+        let ip_tx_ev = ip_tx.clone();
+        let cmd_tx_ev = cmd_tx.clone();
+
+        rt.spawn(async move {
+            loop {
+                tokio::select! {
+                    Some(dev) = disc_rx.recv() => {
+                        let mut st = state_ev.lock().unwrap();
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0);
+                        let mut found = false;
+                        for d in &mut st.snapshot.devices {
+                            if d.ip == dev.ip {
+                                d.last_seen_epoch_ms = now_ms;
+                                found = true;
+                            }
+                        }
+                        if !found && st.snapshot.devices.len() < 5 {
+                            let is_first = st.snapshot.devices.is_empty();
+                            st.snapshot.devices.push(DiscoveredDevice {
+                                ip: dev.ip.clone(),
+                                last_seen_epoch_ms: now_ms,
+                                is_selected: is_first,
+                            });
+                            if is_first && matches!(st.snapshot.connection, ConnectionStatus::Disconnected) {
+                                st.snapshot.connection = ConnectionStatus::Connecting { ip: dev.ip.clone() };
+                                let _ = ip_tx_ev.try_send(dev.ip);
+                            }
+                        }
+                        let snap = st.snapshot.clone();
+                        drop(st);
+                        cb_ev.on_snapshot(snap);
+                    }
+                    Some(ev) = ctrl_rx.recv() => {
+                        match ev {
+                            ControlEvent::Connected(ip) => {
+                                let mut st = state_ev.lock().unwrap();
+                                st.snapshot.connection = ConnectionStatus::Connected { ip: ip.clone() };
+                                let _ = storage_ev.set_pref("last_device_ip", &ip);
+                                let snap = st.snapshot.clone();
+                                drop(st);
+                                cb_ev.on_snapshot(snap);
+                                cb_ev.on_toast("连接数播成功".to_string());
+                            }
+                            ControlEvent::Disconnected(ip) => {
+                                let mut st = state_ev.lock().unwrap();
+                                st.snapshot.connection = ConnectionStatus::Disconnected;
+                                let snap = st.snapshot.clone();
+                                drop(st);
+                                cb_ev.on_snapshot(snap);
+                                let _ = ip;
+                            }
+                            ControlEvent::CoverSaved { path, .. } => {
+                                let mut st = state_ev.lock().unwrap();
+                                st.snapshot.player.cover_file_path = Some(path);
+                                let snap = st.snapshot.clone();
+                                drop(st);
+                                cb_ev.on_snapshot(snap);
+                            }
+                            ControlEvent::Line(line) => {
+                                if let Some(frame) = parse_inbound_line(&line) {
+                                    handle_frame(&state_ev, &storage_ev, &cb_ev, &cmd_tx_ev, frame);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        Ok(Arc::new(Self {
+            rt,
+            storage,
+            image_fetcher,
+            callback: cb,
+            state,
+            ip_tx,
+            cmd_tx,
+        }))
+    }
+
+    pub fn connect_device(&self, ip: String) {
+        let mut st = self.state.lock().unwrap();
+        for d in &mut st.snapshot.devices {
+            d.is_selected = d.ip == ip;
+        }
+        st.snapshot.connection = ConnectionStatus::Connecting { ip: ip.clone() };
+        let snap = st.snapshot.clone();
+        drop(st);
+        let _ = self.ip_tx.try_send(ip);
+        self.callback.on_snapshot(snap);
+    }
+
+    pub fn refresh_sources(&self) {
+        self.send_raw(cmd_pdir(0, 0));
+    }
+
+    pub fn open_dir(&self, disk: i32, idx: i32) {
+        self.send_raw(cmd_ldir(disk, idx));
+    }
+
+    pub fn go_parent_or_refresh(&self) {
+        let st = self.state.lock().unwrap();
+        let disk = st.snapshot.browser.current_disk;
+        let idx = st.snapshot.browser.current_dir_idx;
+        drop(st);
+        self.send_raw(cmd_pdir(disk, idx));
+    }
+
+    pub fn search(&self, keyword: String) {
+        if !keyword.trim().is_empty() {
+            self.send_raw(cmd_srch(&keyword));
+        }
+    }
+
+    pub fn scan_nas_shares(&self, ip: String, user: String, pass: String) {
+        let mut st = self.state.lock().unwrap();
+        st.pending_nas_ip = ip.clone();
+        st.pending_nas_shares.clear();
+        drop(st);
+        self.send_raw(cmd_nasv(&ip, &user, &pass));
+    }
+
+    pub fn mount_nas_shares(&self, ip: String, user: String, pass: String, shares: Vec<String>) {
+        let _ = self.storage.save_nas_profile(&NasProfile {
+            ip: ip.clone(),
+            username: user.clone(),
+            password: pass.clone(),
+            last_shares: shares.clone(),
+        });
+        for s in shares {
+            self.send_raw(cmd_nass(&ip, &user, &pass, &s));
+        }
+    }
+
+    pub fn load_latest_nas_profile(&self) -> Option<NasProfile> {
+        self.storage.load_latest_nas_profile().ok().flatten()
+    }
+
+    pub fn create_playlist(&self, name: String) -> Result<i64, CoreError> {
+        let id = self.storage.create_playlist(&name)?;
+        self.refresh_playlists_snapshot();
+        Ok(id)
+    }
+
+    pub fn delete_playlist(&self, playlist_id: i64) {
+        let _ = self.storage.delete_playlist(playlist_id);
+        self.refresh_playlists_snapshot();
+    }
+
+    pub fn get_playlist_tracks(&self, playlist_id: i64) -> Vec<QueueTrack> {
+        self.storage.get_playlist_tracks(playlist_id).unwrap_or_default()
+    }
+
+    pub fn toggle_quick_favorite(&self, track: QueueTrack) {
+        if let Ok(added) = self.storage.toggle_favorite(&track) {
+            self.refresh_playlists_snapshot();
+            self.callback.on_toast(if added {
+                "♥ 已添加到「我喜欢的音乐」".to_string()
+            } else {
+                "已从「我喜欢的音乐」移除".to_string()
+            });
+        }
+    }
+
+    pub fn add_track_to_playlist(&self, playlist_id: i64, track: QueueTrack) {
+        let _ = self.storage.add_track_to_playlist(playlist_id, &track);
+        self.refresh_playlists_snapshot();
+    }
+
+    pub fn remove_track_from_playlist(&self, playlist_id: i64, index: u32) {
+        let _ = self.storage.remove_track_at(playlist_id, index);
+        self.refresh_playlists_snapshot();
+    }
+
+    pub fn play_playlist(&self, playlist_id: i64, start_index: u32) {
+        let tracks = self.storage.get_playlist_tracks(playlist_id).unwrap_or_default();
+        let name = self
+            .storage
+            .list_playlists()
+            .ok()
+            .and_then(|v| v.into_iter().find(|p| p.id == playlist_id))
+            .map(|p| p.name)
+            .unwrap_or_else(|| "歌单".to_string());
+        let cmd = {
+            let mut st = self.state.lock().unwrap();
+            let c = st
+                .scheduler
+                .load_queue(name, true, tracks, start_index)
+                .map(|t| cmd_pone(t.disk, t.idx));
+            st.snapshot.queue = st.scheduler.state().clone();
+            let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+            c
+        };
+        if let Some(c) = cmd {
+            self.send_raw(c);
+        }
+        self.emit_snapshot();
+    }
+
+    pub fn play_dir_track(&self, dir_name: String, tracks: Vec<QueueTrack>, start_index: u32) {
+        let cmd = {
+            let mut st = self.state.lock().unwrap();
+            let c = st
+                .scheduler
+                .load_queue(dir_name, false, tracks, start_index)
+                .map(|t| cmd_pone(t.disk, t.idx));
+            st.snapshot.queue = st.scheduler.state().clone();
+            let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+            c
+        };
+        if let Some(c) = cmd {
+            self.send_raw(c);
+        }
+        self.emit_snapshot();
+    }
+
+    pub fn play_queue_index(&self, index: u32) {
+        let cmd = {
+            let mut st = self.state.lock().unwrap();
+            let c = st.scheduler.select_index(index).map(|t| cmd_pone(t.disk, t.idx));
+            st.snapshot.queue = st.scheduler.state().clone();
+            let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+            c
+        };
+        if let Some(c) = cmd {
+            self.send_raw(c);
+        }
+        self.emit_snapshot();
+    }
+
+    pub fn remove_queue_index(&self, index: u32) {
+        let mut st = self.state.lock().unwrap();
+        st.scheduler.remove_index(index);
+        st.snapshot.queue = st.scheduler.state().clone();
+        let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+        drop(st);
+        self.emit_snapshot();
+    }
+
+    pub fn clear_queue(&self) {
+        let mut st = self.state.lock().unwrap();
+        st.scheduler.clear();
+        st.snapshot.queue = st.scheduler.state().clone();
+        let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+        drop(st);
+        self.emit_snapshot();
+    }
+
+    pub fn toggle_play(&self) {
+        self.send_raw(cmd_play().to_string());
+    }
+
+    pub fn next_track(&self) {
+        let maybe_cmd = {
+            let mut st = self.state.lock().unwrap();
+            if st.scheduler.state().is_from_playlist {
+                let c = st.scheduler.advance_next().map(|t| cmd_pone(t.disk, t.idx));
+                st.snapshot.queue = st.scheduler.state().clone();
+                c
+            } else {
+                None
+            }
+        };
+        match maybe_cmd {
+            Some(c) => self.send_raw(c),
+            None => self.send_raw(cmd_next().to_string()),
+        }
+    }
+
+    pub fn prev_track(&self) {
+        let maybe_cmd = {
+            let mut st = self.state.lock().unwrap();
+            if st.scheduler.state().is_from_playlist {
+                let c = st.scheduler.advance_prev().map(|t| cmd_pone(t.disk, t.idx));
+                st.snapshot.queue = st.scheduler.state().clone();
+                c
+            } else {
+                None
+            }
+        };
+        match maybe_cmd {
+            Some(c) => self.send_raw(c),
+            None => self.send_raw(cmd_prev().to_string()),
+        }
+    }
+
+    pub fn toggle_mute(&self) {
+        self.send_raw(cmd_mute().to_string());
+    }
+
+    pub fn seek(&self, sec: u32) {
+        self.send_raw(cmd_seek(sec));
+    }
+
+    pub fn set_volume(&self, vol: u8) {
+        self.send_raw(cmd_svol(vol));
+    }
+
+    pub fn cycle_play_mode(&self) {
+        let mut st = self.state.lock().unwrap();
+        let next_mode = match st.scheduler.state().play_mode {
+            PlayMode::ListLoop => PlayMode::Shuffle,
+            PlayMode::Shuffle => PlayMode::SingleLoop,
+            PlayMode::SingleLoop => PlayMode::ListLoop,
+        };
+        st.scheduler.set_play_mode(next_mode);
+        st.snapshot.player.play_mode = next_mode;
+        st.snapshot.queue = st.scheduler.state().clone();
+        let _ = self.storage.set_pref("play_mode", next_mode.as_str());
+        drop(st);
+        self.send_raw(cmd_mode().to_string());
+        self.emit_snapshot();
+    }
+
+    pub fn set_dsd_output(&self, mode: DsdOutputMode) {
+        self.send_raw(cmd_dopf(mode).to_string());
+    }
+
+    pub fn toggle_dsd_swap(&self) {
+        self.send_raw(cmd_dlrf().to_string());
+    }
+
+    pub fn toggle_gapless(&self) {
+        self.send_raw(cmd_gapl().to_string());
+    }
+
+    pub fn set_pcm_filter(&self, index: u8) {
+        self.send_raw(cmd_dacp(index));
+    }
+
+    pub fn set_dsd_filter(&self, index: u8) {
+        self.send_raw(cmd_dacd(index));
+    }
+
+    pub fn toggle_backlight(&self) {
+        self.send_raw(cmd_doff().to_string());
+    }
+
+    pub fn standby_device(&self) {
+        self.send_raw(cmd_sdby().to_string());
+    }
+
+    pub fn clear_device_settings(&self) {
+        self.send_raw(cmd_clrd().to_string());
+    }
+
+    pub fn toggle_cover_face(&self) {
+        let (ip, cmd) = {
+            let mut st = self.state.lock().unwrap();
+            let ip = match &st.snapshot.connection {
+                ConnectionStatus::Connected { ip } => ip.clone(),
+                _ => return,
+            };
+            let disk = st.snapshot.player.disk;
+            let idx = st.snapshot.player.idx;
+            let cmd = if st.cover_front {
+                cmd_imag(disk, idx)
+            } else {
+                cmd_back(disk, idx)
+            };
+            st.cover_front = !st.cover_front;
+            (ip, cmd)
+        };
+        let fetcher = Arc::clone(&self.image_fetcher);
+        let state = Arc::clone(&self.state);
+        let cb = Arc::clone(&self.callback);
+        self.rt.spawn(async move {
+            if let Some(path) = fetcher.fetch_command_image(&ip, &cmd, "face").await {
+                let mut st = state.lock().unwrap();
+                st.snapshot.player.cover_file_path = Some(path);
+                let snap = st.snapshot.clone();
+                drop(st);
+                cb.on_snapshot(snap);
+            }
+        });
+    }
+
+    fn send_raw(&self, cmd: String) {
+        let _ = self.cmd_tx.try_send(cmd);
+    }
+
+    fn refresh_playlists_snapshot(&self) {
+        if let Ok(pls) = self.storage.list_playlists() {
+            let mut st = self.state.lock().unwrap();
+            st.snapshot.playlists = pls;
+            let cur_title = st.snapshot.player.track_title.clone();
+            st.snapshot.player.is_current_fav = self.storage.is_favorite(&cur_title).unwrap_or(false);
+        }
+        self.emit_snapshot();
+    }
+
+    fn emit_snapshot(&self) {
+        let snap = self.state.lock().unwrap().snapshot.clone();
+        self.callback.on_snapshot(snap);
+    }
+}
+
+fn handle_frame(
+    state: &Arc<Mutex<InnerState>>,
+    storage: &Arc<Storage>,
+    cb: &Arc<dyn CoreCallback>,
+    cmd_tx: &mpsc::Sender<String>,
+    frame: InboundFrame,
+) {
+    match frame {
+        InboundFrame::Ldir(ldir) => {
+            let mut st = state.lock().unwrap();
+            st.snapshot.browser.current_disk = ldir.disk;
+            st.snapshot.browser.current_dir_idx = ldir.dir_idx;
+            st.snapshot.browser.current_path_label = ldir.path;
+            st.snapshot.browser.is_search_mode = false;
+            st.snapshot.browser.items.clear();
+            let snap = st.snapshot.clone();
+            drop(st);
+            cb.on_snapshot(snap);
+        }
+        InboundFrame::List(item) => {
+            let is_dir = matches!(item.item_type, 'D' | 'C' | 'O' | '0' | '1' | 'n' | '2');
+            let is_fav = storage.is_favorite(&item.name).unwrap_or(false);
+            let mut st = state.lock().unwrap();
+            st.snapshot.browser.items.push(MediaItem {
+                disk: item.disk,
+                idx: item.idx,
+                item_type: item.item_type.to_string(),
+                is_dir,
+                title: item.name,
+                subtitle: String::new(),
+                thumb_file_path: None,
+                is_fav,
+            });
+            let snap = st.snapshot.clone();
+            drop(st);
+            cb.on_snapshot(snap);
+        }
+        InboundFrame::NasVolume(share) => {
+            let mut st = state.lock().unwrap();
+            st.pending_nas_shares.push(share);
+            let ip = st.pending_nas_ip.clone();
+            let shares = st.pending_nas_shares.clone();
+            drop(st);
+            cb.on_nas_shares_found(ip, shares);
+        }
+        InboundFrame::NasSaved => {
+            cb.on_toast("NAS 设置成功，已添加到媒体源".to_string());
+            let _ = cmd_tx.try_send(cmd_pdir(0, 0));
+        }
+        InboundFrame::NoFile => cb.on_toast("没有音乐文件".to_string()),
+        InboundFrame::ResyncDlna => cb.on_toast("请前往音乐 APP 重连 DLNA".to_string()),
+        InboundFrame::Cleared => cb.on_toast("清除设置成功，请重新拔插 USB 或挂载 NAS".to_string()),
+        InboundFrame::Info(info) => {
+            let is_fav = storage.is_favorite(&info.music_name).unwrap_or(false);
+            let mut st = state.lock().unwrap();
+            st.snapshot.player.disk = info.disk;
+            st.snapshot.player.idx = info.idx;
+            st.snapshot.player.position_sec = info.cur_time_sec;
+            st.snapshot.player.duration_sec = info.duration_sec;
+            st.snapshot.player.volume = info.vol;
+            st.snapshot.player.is_muted = info.mute == '1';
+            st.snapshot.player.is_playing = info.pause == '0';
+            st.snapshot.player.track_title = info.music_name;
+            st.snapshot.player.dir_name = info.dir_name;
+            st.snapshot.player.is_current_fav = is_fav;
+            st.snapshot.player.audio_spec = AudioSpec {
+                format_name: info.fmt_name,
+                bits_per_sample: info.bps,
+                sample_rate_hz: info.sample_rate_hz,
+            };
+            st.snapshot.settings.device_model = info.model;
+            st.snapshot.settings.core_version = info.core_version;
+            st.snapshot.settings.audio_version = info.audio_version;
+            st.snapshot.settings.dsd_output = match info.dop_mode {
+                '1' => DsdOutputMode::DoP,
+                '2' => DsdOutputMode::Pcm,
+                _ => DsdOutputMode::Native,
+            };
+            st.snapshot.settings.dsd_channel_swap = info.dsd_lr == '1';
+            st.snapshot.settings.gapless_play = info.gapless == '1';
+            st.snapshot.settings.pcm_filter_index = (info.pcm_filter as u8).saturating_sub(b'0').min(5);
+            st.snapshot.settings.dsd_filter_index = (info.dsd_filter as u8).saturating_sub(b'0').min(1);
+
+            let is_playing_now = st.snapshot.player.is_playing;
+            if let Some(next) = st.scheduler.on_info_tick(
+                info.disk,
+                info.idx,
+                info.cur_time_sec,
+                info.duration_sec,
+                is_playing_now,
+            ) {
+                let c = cmd_pone(next.disk, next.idx);
+                st.snapshot.queue = st.scheduler.state().clone();
+                let _ = cmd_tx.try_send(c);
+            }
+            let snap = st.snapshot.clone();
+            drop(st);
+            cb.on_snapshot(snap);
+        }
+        _ => {}
+    }
+}
