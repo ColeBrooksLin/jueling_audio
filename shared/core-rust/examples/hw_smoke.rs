@@ -35,10 +35,12 @@ fn main() {
     )
     .expect("init core");
 
-    println!("Listening for UDP 19505 device broadcasts for 15s...");
+    println!("Listening for UDP 19505 device broadcasts for 8s...");
     if let Some(ip) = std::env::args().nth(1) {
         println!("Manual connect to {ip}:32505");
         core.connect_device(ip);
+        std::thread::sleep(Duration::from_millis(800));
+        core.refresh_sources();
     }
-    std::thread::sleep(Duration::from_secs(15));
+    std::thread::sleep(Duration::from_secs(8));
 }

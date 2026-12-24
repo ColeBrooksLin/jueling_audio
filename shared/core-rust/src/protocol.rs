@@ -403,6 +403,39 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_real_hardware_frames() {
+        let real_info = ":info:J15A0002140260012200290000441000011610010104000005044CORE.0071.0.0群星 - 风吹麦浪.flac^^0Hifi群星^^FLAC ";
+        match parse_inbound_line(real_info).unwrap() {
+            InboundFrame::Info(info) => {
+                assert_eq!(info.model, "J15A");
+                assert_eq!(info.idx, 214);
+                assert_eq!(info.disk, 26);
+                assert_eq!(info.cur_time_sec, 122);
+                assert_eq!(info.duration_sec, 290);
+                assert_eq!(info.sample_rate_hz, 44100);
+                assert_eq!(info.bps, 16);
+                assert_eq!(info.vol, 100);
+                assert_eq!(info.core_version, "CORE.007");
+                assert_eq!(info.audio_version, "1.0.0");
+                assert_eq!(info.music_name, "群星 - 风吹麦浪.flac");
+                assert_eq!(info.dir_name, "0Hifi群星");
+                assert_eq!(info.fmt_name, "FLAC");
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+
+        let real_ldir = ":LDIR:-01-00001磁盘列表";
+        assert_eq!(
+            parse_inbound_line(real_ldir).unwrap(),
+            InboundFrame::Ldir(LdirFrame {
+                disk: -1,
+                dir_idx: -1,
+                path: "磁盘列表".to_string()
+            })
+        );
+    }
+
+    #[test]
     fn test_gbk_fallback() {
         let (gbk_bytes, _, _) = GBK.encode("爵聆数播");
         assert_eq!(decode_text_lossy(&gbk_bytes), "爵聆数播");

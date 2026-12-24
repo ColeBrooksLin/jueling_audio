@@ -129,12 +129,22 @@ impl JuelingCore {
                             });
                             if is_first && matches!(st.snapshot.connection, ConnectionStatus::Disconnected) {
                                 st.snapshot.connection = ConnectionStatus::Connecting { ip: dev.ip.clone() };
-                                let _ = ip_tx_ev.try_send(dev.ip);
+                                let _ = ip_tx_ev.try_send(dev.ip.clone());
                             }
                         }
+                        let is_selected_dev = st
+                            .snapshot
+                            .devices
+                            .iter()
+                            .any(|d| d.ip == dev.ip && d.is_selected);
                         let snap = st.snapshot.clone();
                         drop(st);
                         cb_ev.on_snapshot(snap);
+                        if is_selected_dev {
+                            if let Some(frame) = parse_inbound_line(&dev.payload) {
+                                handle_frame(&state_ev, &storage_ev, &cb_ev, &cmd_tx_ev, frame);
+                            }
+                        }
                     }
                     Some(ev) = ctrl_rx.recv() => {
                         match ev {
