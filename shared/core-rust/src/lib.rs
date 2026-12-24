@@ -55,6 +55,7 @@ struct InnerState {
     pending_play: Option<PendingPlay>,
     validation: Option<ValidationJob>,
     path_stack: Vec<String>,
+    root_disks: std::collections::HashMap<i32, String>,
 }
 
 #[derive(uniffi::Object)]
@@ -110,6 +111,7 @@ impl JuelingCore {
             pending_play: None,
             validation: None,
             path_stack: Vec::new(),
+            root_disks: std::collections::HashMap::new(),
         }));
         let cb: Arc<dyn CoreCallback> = Arc::from(callback);
 
@@ -328,7 +330,26 @@ impl JuelingCore {
     }
 
     pub fn get_playlist_tracks(&self, playlist_id: i64) -> Vec<QueueTrack> {
-        self.storage.get_playlist_tracks(playlist_id).unwrap_or_default()
+        let mut tracks = self.storage.get_playlist_tracks(playlist_id).unwrap_or_default();
+        let root_disks = self.state.lock().unwrap().root_disks.clone();
+        for t in &mut tracks {
+            let raw = if t.dir_path.is_empty() { &t.source_name } else { &t.dir_path };
+            let clean = strip_legacy_digits(raw);
+            if !clean.contains(" / ") && !clean.starts_with("//") {
+                if let Some(root) = root_disks.get(&t.disk) {
+                    t.dir_path = if clean.is_empty() {
+                        root.clone()
+                    } else {
+                        format!("{root} / {clean}")
+                    };
+                } else {
+                    t.dir_path = clean;
+                }
+            } else {
+                t.dir_path = clean;
+            }
+        }
+        tracks
     }
 
     pub fn toggle_quick_favorite(&self, track: QueueTrack) {
@@ -739,6 +760,9 @@ fn handle_frame(
                 }
                 return;
             }
+            if st.snapshot.browser.current_disk < 0 {
+                st.root_disks.insert(item.disk, item.name.clone());
+            }
             st.snapshot.browser.items.push(MediaItem {
                 disk: item.disk,
                 idx: item.idx,
@@ -871,6 +895,19 @@ fn handle_frame(
         }
         _ => {}
     }
+}
+
+fn strip_legacy_digits(s: &str) -> String {
+    let mut rest = s.trim();
+    while rest.chars().count() >= 6 {
+        let chunk: String = rest.chars().take(6).collect();
+        if chunk.chars().all(|c| c.is_ascii_digit()) {
+            rest = &rest[chunk.len()..];
+        } else {
+            break;
+        }
+    }
+    rest.trim().to_string()
 }
 
 fn search_keyword_for_title(title: &str) -> String {
