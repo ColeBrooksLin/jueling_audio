@@ -27,6 +27,9 @@ fun SourcesScreen(snapshot: AppSnapshot) {
     var searchText by remember { mutableStateOf("") }
     var showNasSheet by remember { mutableStateOf(false) }
     var favTarget by remember { mutableStateOf<QueueTrack?>(null) }
+    var rootSegment by remember { mutableStateOf(0) } // 0 = 设备目录, 1 = NAS
+
+    val isAtRoot = snapshot.browser.currentDisk < 0 && !snapshot.browser.isSearchMode
 
     Column(
         modifier = Modifier
@@ -52,40 +55,68 @@ fun SourcesScreen(snapshot: AppSnapshot) {
             }
         }
 
-        // Current Path & Actions
+        // Top Navigation: Root ("设备目录" | "NAS") vs Subdirectory Breadcrumb
         Surface(color = CardDark, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (snapshot.browser.currentDisk >= 0) {
-                    TextButton(
-                        onClick = { CoreRepository.goParentOrRefresh() },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+            if (isAtRoot) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("设备目录", "NAS").forEachIndexed { idx, label ->
+                        val selected = rootSegment == idx
+                        Surface(
+                            color = if (selected) AmberGold.copy(alpha = 0.18f) else CardDark,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { rootSegment = idx }
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    label,
+                                    color = if (selected) AmberGold else TextMuted,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = { CoreRepository.refreshSources() },
+                        modifier = Modifier.size(36.dp)
                     ) {
-                        Text("← 返回", color = AmberGold, fontSize = 12.sp)
+                        Icon(Icons.Default.Refresh, contentDescription = "刷新媒体源", tint = AmberGold, modifier = Modifier.size(18.dp))
                     }
                 }
-                TextButton(
-                    onClick = { CoreRepository.refreshSources() },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+            } else {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("全部源", color = AmberGold, fontSize = 12.sp)
-                }
-                Text(
-                    snapshot.browser.currentPathLabel.ifEmpty { "设备根目录" },
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
-                )
-                TextButton(
-                    onClick = { showNasSheet = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Text("+ NAS", color = AmberGold, fontSize = 12.sp)
+                    if (snapshot.browser.currentDisk >= 0) {
+                        TextButton(
+                            onClick = { CoreRepository.goParentOrRefresh() },
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text("← 返回", color = AmberGold, fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(
+                        onClick = { CoreRepository.refreshSources() },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("设备目录", color = AmberGold, fontSize = 12.sp)
+                    }
+                    Text(
+                        snapshot.browser.currentPathLabel.ifEmpty { "根目录" },
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
+                    )
                 }
             }
         }
@@ -98,6 +129,136 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     Text("点击下方按钮加载本机存储与 NAS 源", color = TextMuted, fontSize = 13.sp)
                     OutlinedButton(onClick = { CoreRepository.refreshSources() }) {
                         Text("加载媒体源 (CMD_PDIR0000)")
+                    }
+                    if (isAtRoot && rootSegment == 1) {
+                        Button(onClick = { showNasSheet = true }) {
+                            Text("+ 添加 / 管理 NAS")
+                        }
+                    }
+                }
+            }
+        } else if (isAtRoot) {
+            val storageItems = items.filter { it.disk != 998 && it.disk != 999 && it.itemType != "n" && !it.title.startsWith("//") }
+            val serviceItems = items.filter { it.disk == 998 || it.disk == 999 }
+            val nasItems = items.filter { it.itemType == "n" || it.title.startsWith("//") }
+
+            if (rootSegment == 0) {
+                // 设备目录: 存储源 + 无线投屏服务卡
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (storageItems.isNotEmpty()) {
+                        item {
+                            Text("存储目录", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                        itemsIndexed(storageItems) { _, item ->
+                            Surface(
+                                color = CardDark,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { CoreRepository.openDir(item.disk, item.idx) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Storage, contentDescription = null, tint = AmberGold)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                        Text("本机 / 外接存储", color = TextMuted, fontSize = 11.sp)
+                                    }
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
+                                }
+                            }
+                        }
+                    }
+                    if (serviceItems.isNotEmpty()) {
+                        item {
+                            Text("无线投屏 / 流媒体服务", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                serviceItems.forEach { svc ->
+                                    Surface(
+                                        color = CardDark,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { CoreRepository.openDir(svc.disk, svc.idx) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                if (svc.disk == 998) Icons.Default.Wifi else Icons.Default.Cast,
+                                                contentDescription = null,
+                                                tint = AmberGold,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column {
+                                                Text(svc.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                Text("无线音频接收", color = TextMuted, fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // NAS 分区: 已挂载共享卷 + "+ 添加 / 管理 NAS"
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (nasItems.isEmpty()) {
+                        item {
+                            Surface(color = CardDark, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "暂未挂载 NAS 共享卷，点击下方按钮扫描并挂载。",
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(nasItems) { _, item ->
+                            Surface(
+                                color = CardDark,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { CoreRepository.openDir(item.disk, item.idx) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Cloud, contentDescription = null, tint = AmberGold)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                        Text("SMB 网络存储", color = TextMuted, fontSize = 11.sp)
+                                    }
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = { showNasSheet = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("添加 / 管理 NAS")
+                        }
                     }
                 }
             }

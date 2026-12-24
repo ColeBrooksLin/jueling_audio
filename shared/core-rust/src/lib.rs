@@ -508,6 +508,11 @@ impl JuelingCore {
             st.snapshot.playlists = pls;
             let cur_title = st.snapshot.player.track_title.clone();
             st.snapshot.player.is_current_fav = self.storage.is_favorite(&cur_title).unwrap_or(false);
+            for item in &mut st.snapshot.browser.items {
+                if !item.is_dir {
+                    item.is_fav = self.storage.is_favorite(&item.title).unwrap_or(false);
+                }
+            }
         }
         self.emit_snapshot();
     }
