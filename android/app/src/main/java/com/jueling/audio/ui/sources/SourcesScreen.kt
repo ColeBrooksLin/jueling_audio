@@ -121,20 +121,21 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                         options = listOf("设备目录", "NAS"),
                         selectedIndex = rootSegment,
                         onSelect = { rootSegment = it },
+                        height = 36.dp,
                         modifier = Modifier.weight(1f)
                     )
                     CompactChipButton(
                         text = "刷新",
                         icon = Icons.Default.Refresh,
                         onClick = { CoreRepository.refreshSources() },
-                        height = 42.dp
+                        height = 36.dp
                     )
                     CompactChipButton(
                         text = "索引",
                         icon = Icons.Default.ManageSearch,
                         accent = true,
                         onClick = { CoreRepository.rebuildTrackIndex() },
-                        height = 42.dp
+                        height = 36.dp
                     )
                 }
             } else {

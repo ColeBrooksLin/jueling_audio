@@ -83,7 +83,7 @@ fun JuelingMainShell() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Color(0xFF11141B))
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
