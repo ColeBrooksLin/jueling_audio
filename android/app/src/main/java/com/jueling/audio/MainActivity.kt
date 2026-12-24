@@ -73,41 +73,66 @@ fun JuelingMainShell() {
     Scaffold(
         containerColor = BgObsidian,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val connected = snapshot.connection is ConnectionStatus.Connected
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (connected) EmeraldLive else TextMuted)
-                    )
-                    val label = when (val c = snapshot.connection) {
-                        is ConnectionStatus.Connected -> "${snapshot.settings.deviceModel.ifEmpty { "JL-Audio" }} · ${c.ip}"
-                        is ConnectionStatus.Connecting -> "连接中 · ${c.ip}"
-                        is ConnectionStatus.Error -> "连接异常"
-                        ConnectionStatus.Disconnected -> "未连接设备"
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF11141B))
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val dotColor = when (snapshot.connection) {
+                            is ConnectionStatus.Connected -> EmeraldLive
+                            is ConnectionStatus.Connecting -> AmberGold
+                            else -> RoseFav
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(dotColor.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                        }
+                        val label = when (val c = snapshot.connection) {
+                            is ConnectionStatus.Connected -> "${snapshot.settings.deviceModel.ifEmpty { "JL-Audio" }} · ${c.ip}"
+                            is ConnectionStatus.Connecting -> "连接中 · ${c.ip}"
+                            is ConnectionStatus.Error -> "连接异常"
+                            ConnectionStatus.Disconnected -> "未连接设备"
+                        }
+                        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
-                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                    if (snapshot.player.audioSpec.formatName.isNotEmpty()) {
+                        Surface(
+                            color = AmberGold.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                snapshot.player.audioSpec.formatName,
+                                fontSize = 11.sp,
+                                color = AmberGold,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
-                if (snapshot.player.audioSpec.formatName.isNotEmpty()) {
-                    Text(
-                        snapshot.player.audioSpec.formatName,
-                        fontSize = 11.sp,
-                        color = AmberGold,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                HorizontalDivider(thickness = 1.dp, color = CardBorder)
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF14171D)) {
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = CardBorder)
+                NavigationBar(containerColor = Color(0xFF11141B)) {
                 MainTab.entries.forEach { tab ->
                     val icon = when (tab) {
                         MainTab.Sources -> Icons.Default.Storage
@@ -129,6 +154,7 @@ fun JuelingMainShell() {
                         )
                     )
                 }
+            }
             }
         }
     ) { innerPadding ->
@@ -305,9 +331,9 @@ private fun FloatingMiniPlayer(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onOpenQueue, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.QueueMusic, contentDescription = "队列", tint = TextMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onOpenQueue, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.QueueMusic, contentDescription = "队列", tint = TextMuted, modifier = Modifier.size(20.dp))
                         }
                         Box(contentAlignment = Alignment.Center) {
                             if (isPlaying) {
@@ -329,9 +355,13 @@ private fun FloatingMiniPlayer(
                                 Icon(
                                     if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = "播放/暂停",
-                                    tint = BgObsidian
+                                    tint = BgObsidian,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
+                        }
+                        IconButton(onClick = { CoreRepository.nextTrack() }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "下一曲", tint = TextPrimary, modifier = Modifier.size(22.dp))
                         }
                     }
                 }

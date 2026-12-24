@@ -1,5 +1,6 @@
 package com.jueling.audio.ui.sources
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,7 +73,12 @@ fun SourcesScreen(snapshot: AppSnapshot) {
         }
 
         // Top Navigation: Root ("设备目录" | "NAS") vs Subdirectory Breadcrumb
-        Surface(color = CardDark, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, CardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             if (isAtRoot) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -144,7 +150,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("点击下方按钮加载本机存储与 NAS 源", color = TextMuted, fontSize = 13.sp)
                     OutlinedButton(onClick = { CoreRepository.refreshSources() }) {
-                        Text("加载媒体源 (CMD_PDIR0000)")
+                        Text("重新加载媒体源")
                     }
                     if (isAtRoot && rootSegment == 1) {
                         Button(onClick = { showNasSheet = true }) {
@@ -169,6 +175,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                             Surface(
                                 color = CardDark,
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { CoreRepository.openDir(item.disk, item.idx) }
@@ -201,6 +208,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                                     Surface(
                                         color = CardDark,
                                         shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, CardBorder),
                                         modifier = Modifier
                                             .weight(1f)
                                             .clickable { CoreRepository.openDir(svc.disk, svc.idx) }
@@ -286,6 +294,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                             Surface(
                                 color = CardDark,
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, CardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { CoreRepository.openDir(item.disk, item.idx) }
@@ -350,6 +359,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     Surface(
                         color = CardDark,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {

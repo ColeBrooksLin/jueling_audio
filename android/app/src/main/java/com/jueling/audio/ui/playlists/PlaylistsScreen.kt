@@ -1,5 +1,6 @@
 package com.jueling.audio.ui.playlists
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,7 +63,12 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                     }
                 }
             }
-            Surface(color = CardDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, CardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -87,6 +93,7 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                     Surface(
                         color = CardDark,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = !isInvalid) { CoreRepository.playPlaylist(pl.id, index.toUInt()) }
@@ -143,6 +150,7 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                 Surface(
                     color = CardDark,
                     shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, CardBorder),
                     modifier = Modifier.fillMaxWidth().clickable { selectedPlaylist = pl }
                 ) {
                     Row(

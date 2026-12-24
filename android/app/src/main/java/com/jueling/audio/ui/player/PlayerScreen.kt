@@ -1,6 +1,7 @@
 package com.jueling.audio.ui.player
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ fun PlayerScreen(
         Surface(
             color = CardDark,
             shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, CardBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)

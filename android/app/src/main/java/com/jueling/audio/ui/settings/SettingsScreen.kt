@@ -1,5 +1,6 @@
 package com.jueling.audio.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +31,7 @@ fun SettingsScreen(snapshot: AppSnapshot) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. 数播设备连接 (UDP:19505)
-        Surface(color = CardDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = CardDark, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, CardBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("数播设备连接 (UDP:19505)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 snapshot.devices.forEach { dev ->
@@ -64,7 +65,7 @@ fun SettingsScreen(snapshot: AppSnapshot) {
         }
 
         // 2. 设备与版本信息 (:info:)
-        Surface(color = CardDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = CardDark, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, CardBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("设备与版本信息", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 InfoRow("设备型号", snapshot.settings.deviceModel.ifEmpty { "--" })
@@ -75,7 +76,7 @@ fun SettingsScreen(snapshot: AppSnapshot) {
         }
 
         // 3. 输出音量 (CMD_SVOL)
-        Surface(color = CardDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = CardDark, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, CardBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("输出音量", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
