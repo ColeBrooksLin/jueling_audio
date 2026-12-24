@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jueling.audio.ui.theme.*
@@ -23,6 +25,7 @@ fun CompactTextField(
     placeholder: String,
     modifier: Modifier = Modifier,
     containerColor: Color = CardDark,
+    isPassword: Boolean = false,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     Surface(
@@ -48,6 +51,7 @@ fun CompactTextField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
+                    visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
                     cursorBrush = SolidColor(AmberGold),
                     modifier = Modifier.fillMaxWidth()

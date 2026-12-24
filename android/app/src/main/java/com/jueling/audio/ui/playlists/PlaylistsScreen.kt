@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jueling.audio.bridge.CoreRepository
+import com.jueling.audio.ui.components.CompactChipButton
+import com.jueling.audio.ui.components.CompactTextField
 import com.jueling.audio.ui.theme.*
 import uniffi.jueling_core.AppSnapshot
 import uniffi.jueling_core.PlaylistSummary
@@ -44,28 +46,27 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
         }
         Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { selectedPlaylist = null }) {
-                    Text("← 全部歌单", color = AmberGold)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { CoreRepository.validatePlaylist(pl.id) },
+                CompactChipButton(
+                    text = "← 全部歌单",
+                    accent = true,
+                    onClick = { selectedPlaylist = null },
+                    height = 34.dp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CompactChipButton(
+                        text = "校验路径",
+                        accent = true,
                         enabled = tracks.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Text("校验路径", color = AmberGold, fontSize = 12.sp)
-                    }
-                    TextButton(
-                        onClick = { CoreRepository.clearInvalidTracks(pl.id) },
+                        onClick = { CoreRepository.validatePlaylist(pl.id) },
+                        height = 34.dp
+                    )
+                    CompactChipButton(
+                        text = if (invalidCount > 0) "清除失效 ($invalidCount)" else "清除失效",
+                        danger = invalidCount > 0,
                         enabled = invalidCount > 0,
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Text(
-                            if (invalidCount > 0) "清除失效 ($invalidCount)" else "清除失效歌曲",
-                            color = if (invalidCount > 0) RoseFav else TextMuted,
-                            fontSize = 12.sp
-                        )
-                    }
+                        onClick = { CoreRepository.clearInvalidTracks(pl.id) },
+                        height = 34.dp
+                    )
                 }
             }
             Surface(
@@ -153,20 +154,12 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
     Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("我的歌单", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Surface(
-                color = AmberGold.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.3f)),
-                modifier = Modifier.clickable { showCreateDialog = true }
-            ) {
-                Text(
-                    "+ 新建歌单",
-                    color = AmberGold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
+            CompactChipButton(
+                text = "+ 新建歌单",
+                accent = true,
+                onClick = { showCreateDialog = true },
+                height = 34.dp
+            )
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -296,11 +289,11 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
             onDismissRequest = { showCreateDialog = false },
             title = { Text("新建歌单") },
             text = {
-                OutlinedTextField(
+                CompactTextField(
                     value = newPlaylistName,
                     onValueChange = { newPlaylistName = it },
-                    placeholder = { Text("输入歌单名称") },
-                    singleLine = true
+                    placeholder = "输入歌单名称",
+                    containerColor = BgObsidian
                 )
             },
             confirmButton = {

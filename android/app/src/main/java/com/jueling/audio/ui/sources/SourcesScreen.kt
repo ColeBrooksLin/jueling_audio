@@ -18,8 +18,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jueling.audio.bridge.CoreRepository
 import com.jueling.audio.ui.components.AddToPlaylistSheet
+import com.jueling.audio.ui.components.CompactChipButton
 import com.jueling.audio.ui.components.CompactTextField
 import com.jueling.audio.ui.components.NasConfigSheet
+import com.jueling.audio.ui.components.SegmentSwitcher
 import com.jueling.audio.ui.theme.*
 import uniffi.jueling_core.AppSnapshot
 import uniffi.jueling_core.MediaItem
@@ -115,88 +117,25 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = CardDark,
-                        shape = RoundedCornerShape(11.dp),
-                        border = BorderStroke(1.dp, CardBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf("设备目录", "NAS").forEachIndexed { idx, label ->
-                                val selected = rootSegment == idx
-                                Surface(
-                                    color = if (selected) AmberGold.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clickable { rootSegment = idx }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            label,
-                                            color = if (selected) AmberGold else TextMuted,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Surface(
-                        color = CardDark,
-                        shape = RoundedCornerShape(11.dp),
-                        border = BorderStroke(1.dp, CardBorder),
-                        modifier = Modifier
-                            .height(42.dp)
-                            .clickable { CoreRepository.refreshSources() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = "刷新媒体源",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text("刷新", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    Surface(
-                        color = AmberGold.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(11.dp),
-                        border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .height(42.dp)
-                            .clickable { CoreRepository.rebuildTrackIndex() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.ManageSearch,
-                                contentDescription = "重建全量索引",
-                                tint = AmberGold,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text("索引", color = AmberGold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    SegmentSwitcher(
+                        options = listOf("设备目录", "NAS"),
+                        selectedIndex = rootSegment,
+                        onSelect = { rootSegment = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactChipButton(
+                        text = "刷新",
+                        icon = Icons.Default.Refresh,
+                        onClick = { CoreRepository.refreshSources() },
+                        height = 42.dp
+                    )
+                    CompactChipButton(
+                        text = "索引",
+                        icon = Icons.Default.ManageSearch,
+                        accent = true,
+                        onClick = { CoreRepository.rebuildTrackIndex() },
+                        height = 42.dp
+                    )
                 }
             } else {
                 Surface(

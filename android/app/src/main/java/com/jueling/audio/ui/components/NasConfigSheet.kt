@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jueling.audio.bridge.CoreRepository
@@ -67,42 +66,46 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                Text("NAS 服务器 IP", color = TextMuted, fontSize = 11.sp)
+                CompactTextField(
                     value = ip,
                     onValueChange = { ip = it },
-                    label = { Text("NAS 服务器 IP") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = "例如 192.168.5.220",
+                    containerColor = BgObsidian
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = user,
-                        onValueChange = { user = it },
-                        label = { Text("用户名") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("密码") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("用户名", color = TextMuted, fontSize = 11.sp)
+                        CompactTextField(
+                            value = user,
+                            onValueChange = { user = it },
+                            placeholder = "admin",
+                            containerColor = BgObsidian
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("密码", color = TextMuted, fontSize = 11.sp)
+                        CompactTextField(
+                            value = pass,
+                            onValueChange = { pass = it },
+                            placeholder = "输入密码",
+                            isPassword = true,
+                            containerColor = BgObsidian
+                        )
+                    }
                 }
-                OutlinedButton(
+                CompactChipButton(
+                    text = if (isScanning) "正在扫描共享目录..." else "扫描共享目录",
+                    accent = true,
+                    enabled = !isScanning,
+                    height = 40.dp,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         isScanning = true
                         scanHint = null
                         CoreRepository.scanNasShares(ip, user, pass)
-                    },
-                    enabled = !isScanning,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(if (isScanning) "正在扫描共享卷..." else "扫描共享卷 (:NASV:)")
-                }
+                    }
+                )
 
                 scanHint?.let { hint ->
                     Text(hint, fontSize = 11.sp, color = AmberGold)
@@ -125,11 +128,11 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                                 Checkbox(checked = checked, onCheckedChange = { selected[share] = it })
                             }
                             if (checked) {
-                                OutlinedTextField(
+                                CompactTextField(
                                     value = subpaths[share] ?: "",
                                     onValueChange = { subpaths[share] = it },
-                                    label = { Text("子目录（可选，如 music）") },
-                                    singleLine = true,
+                                    placeholder = "子目录（可选，如 music）",
+                                    containerColor = BgObsidian,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = 12.dp, bottom = 6.dp)
@@ -138,12 +141,12 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                         }
                     }
                 } else {
-                    OutlinedTextField(
+                    Text("手动输入共享路径", color = TextMuted, fontSize = 11.sp)
+                    CompactTextField(
                         value = manualShare,
                         onValueChange = { manualShare = it },
-                        label = { Text("手动输入共享路径（如 data 或 data/music）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = "如 data 或 data/music",
+                        containerColor = BgObsidian
                     )
                 }
             }
@@ -165,10 +168,10 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                         scanHint = "请至少勾选一个共享卷（如 data）"
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                shape = RoundedCornerShape(11.dp)
             ) {
-                Text("保存并添加到媒体源 (CMD_NASS)")
+                Text("保存并挂载到媒体源", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

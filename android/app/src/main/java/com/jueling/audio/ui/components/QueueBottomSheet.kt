@@ -8,6 +8,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -66,35 +69,40 @@ fun QueueBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { CoreRepository.cyclePlayMode() }) {
-                    val modeLabel = when (queue.playMode) {
-                        PlayMode.LIST_LOOP -> "列表循环"
-                        PlayMode.SHUFFLE -> "随机播放"
-                        PlayMode.SINGLE_LOOP -> "单曲循环"
-                    }
-                    Text(modeLabel, color = TextPrimary, fontSize = 13.sp)
+                val (modeLabel, modeIcon) = when (queue.playMode) {
+                    PlayMode.LIST_LOOP -> "列表循环" to Icons.Default.Repeat
+                    PlayMode.SHUFFLE -> "随机播放" to Icons.Default.Shuffle
+                    PlayMode.SINGLE_LOOP -> "单曲循环" to Icons.Default.RepeatOne
                 }
+                CompactChipButton(
+                    text = modeLabel,
+                    icon = modeIcon,
+                    onClick = { CoreRepository.cyclePlayMode() },
+                    height = 34.dp
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        val name = "队列_${queue.queueSourceName.ifEmpty { "收藏" }}"
-                        val id = CoreRepository.createPlaylist(name)
-                        if (id != null) {
-                            queue.tracks.forEach { CoreRepository.addTrackToPlaylist(id, it) }
-                        }
-                    }) {
-                        Icon(Icons.Default.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextMuted)
-                        Spacer(Modifier.width(4.dp))
-                        Text("收藏全部", color = TextMuted, fontSize = 12.sp)
-                    }
-                    TextButton(onClick = { CoreRepository.clearQueue() }) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextMuted)
-                        Spacer(Modifier.width(4.dp))
-                        Text("清空", color = TextMuted, fontSize = 12.sp)
-                    }
+                    CompactChipButton(
+                        text = "收藏全部",
+                        icon = Icons.Default.FavoriteBorder,
+                        onClick = {
+                            val name = "队列_${queue.queueSourceName.ifEmpty { "收藏" }}"
+                            val id = CoreRepository.createPlaylist(name)
+                            if (id != null) {
+                                queue.tracks.forEach { CoreRepository.addTrackToPlaylist(id, it) }
+                            }
+                        },
+                        height = 34.dp
+                    )
+                    CompactChipButton(
+                        text = "清空",
+                        icon = Icons.Default.DeleteOutline,
+                        onClick = { CoreRepository.clearQueue() },
+                        height = 34.dp
+                    )
                 }
             }
 

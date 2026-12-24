@@ -1,5 +1,6 @@
 package com.jueling.audio.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +46,8 @@ fun AddToPlaylistSheet(
                             onDismiss()
                         },
                     color = BgObsidian,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, CardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -59,11 +61,11 @@ fun AddToPlaylistSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                CompactTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    placeholder = { Text("新建歌单名称") },
-                    singleLine = true,
+                    placeholder = "新建歌单名称",
+                    containerColor = BgObsidian,
                     modifier = Modifier.weight(1f)
                 )
                 Button(
@@ -74,9 +76,11 @@ fun AddToPlaylistSheet(
                             onDismiss()
                         }
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    modifier = Modifier.height(42.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    shape = RoundedCornerShape(11.dp)
                 ) {
-                    Text("新建")
+                    Text("新建", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
