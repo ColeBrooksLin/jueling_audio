@@ -12,6 +12,7 @@ use error::CoreError;
 use model::*;
 use protocol::*;
 use queue::QueueScheduler;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,6 +47,15 @@ struct ValidationJob {
     invalid_keys: Vec<String>,
 }
 
+struct IndexCrawlJob {
+    queue: VecDeque<(i32, i32, String)>,
+    visited: HashSet<(i32, i32)>,
+    collected_tracks: Vec<(i32, i32, String, String)>,
+    current_dir: Option<(i32, i32, String)>,
+    dir_count: usize,
+    pending_signature: String,
+}
+
 struct InnerState {
     snapshot: AppSnapshot,
     scheduler: QueueScheduler,
@@ -55,7 +65,9 @@ struct InnerState {
     pending_play: Option<PendingPlay>,
     validation: Option<ValidationJob>,
     path_stack: Vec<String>,
-    root_disks: std::collections::HashMap<i32, String>,
+    root_disks: HashMap<i32, String>,
+    index_crawl: Option<IndexCrawlJob>,
+    pending_manual_index: bool,
 }
 
 #[derive(uniffi::Object)]
@@ -111,7 +123,9 @@ impl JuelingCore {
             pending_play: None,
             validation: None,
             path_stack: Vec::new(),
-            root_disks: std::collections::HashMap::new(),
+            root_disks: HashMap::new(),
+            index_crawl: None,
+            pending_manual_index: false,
         }));
         let cb: Arc<dyn CoreCallback> = Arc::from(callback);
 
@@ -131,8 +145,23 @@ impl JuelingCore {
         let cmd_tx_ev = cmd_tx.clone();
 
         rt.spawn(async move {
+            let mut index_ticker = tokio::time::interval(Duration::from_secs(300));
+            index_ticker.tick().await;
             loop {
                 tokio::select! {
+                    _ = index_ticker.tick() => {
+                        let should_check = {
+                            let st = state_ev.lock().unwrap();
+                            matches!(st.snapshot.connection, ConnectionStatus::Connected { .. })
+                                && st.snapshot.browser.current_disk < 0
+                                && !st.snapshot.browser.is_search_mode
+                                && st.index_crawl.is_none()
+                                && st.validation.is_none()
+                        };
+                        if should_check {
+                            let _ = cmd_tx_ev.try_send(cmd_pdir(0, 0));
+                        }
+                    }
                     Some(dev) = disc_rx.recv() => {
                         let mut st = state_ev.lock().unwrap();
                         let now_ms = std::time::SystemTime::now()
@@ -237,6 +266,20 @@ impl JuelingCore {
         self.send_raw(cmd_pdir(0, 0));
     }
 
+    pub fn rebuild_track_index(&self) {
+        {
+            let mut st = self.state.lock().unwrap();
+            if st.index_crawl.is_some() {
+                drop(st);
+                self.callback.on_toast("曲库索引正在后台建立中，请稍候...".to_string());
+                return;
+            }
+            st.pending_manual_index = true;
+        }
+        self.callback.on_toast("正在检查首层源并后台重建全量索引...".to_string());
+        self.send_raw(cmd_pdir(0, 0));
+    }
+
     pub fn delete_source(&self, disk: i32) {
         self.send_raw(cmd_dele(disk));
         self.send_raw(cmd_pdir(0, 0));
@@ -336,7 +379,9 @@ impl JuelingCore {
             let raw = if t.dir_path.is_empty() { &t.source_name } else { &t.dir_path };
             let clean = strip_legacy_digits(raw);
             if !clean.contains(" / ") && !clean.starts_with("//") {
-                if let Some(root) = root_disks.get(&t.disk) {
+                if let Some(full) = self.storage.lookup_full_path(t.disk, t.idx, &t.title) {
+                    t.dir_path = full;
+                } else if let Some(root) = root_disks.get(&t.disk) {
                     t.dir_path = if clean.is_empty() {
                         root.clone()
                     } else {
@@ -352,7 +397,15 @@ impl JuelingCore {
         tracks
     }
 
-    pub fn toggle_quick_favorite(&self, track: QueueTrack) {
+    pub fn toggle_quick_favorite(&self, mut track: QueueTrack) {
+        if !track.dir_path.contains(" / ") {
+            if let Some(full) = self.storage.lookup_full_path(track.disk, track.idx, &track.title) {
+                track.dir_path = full.clone();
+                if track.source_name.is_empty() {
+                    track.source_name = full;
+                }
+            }
+        }
         if let Ok(added) = self.storage.toggle_favorite(&track) {
             self.refresh_playlists_snapshot();
             self.callback.on_toast(if added {
@@ -363,7 +416,15 @@ impl JuelingCore {
         }
     }
 
-    pub fn add_track_to_playlist(&self, playlist_id: i64, track: QueueTrack) {
+    pub fn add_track_to_playlist(&self, playlist_id: i64, mut track: QueueTrack) {
+        if !track.dir_path.contains(" / ") {
+            if let Some(full) = self.storage.lookup_full_path(track.disk, track.idx, &track.title) {
+                track.dir_path = full.clone();
+                if track.source_name.is_empty() {
+                    track.source_name = full;
+                }
+            }
+        }
         let _ = self.storage.add_track_to_playlist(playlist_id, &track);
         self.refresh_playlists_snapshot();
     }
@@ -723,10 +784,14 @@ fn handle_frame(
     match frame {
         InboundFrame::Ldir(ldir) => {
             let mut st = state.lock().unwrap();
+            if st.index_crawl.is_some() {
+                return;
+            }
             st.snapshot.browser.current_disk = ldir.disk;
             st.snapshot.browser.current_dir_idx = ldir.dir_idx;
             if ldir.disk < 0 {
                 st.path_stack.clear();
+                st.root_disks.clear();
                 st.snapshot.browser.current_path_label = "设备目录".to_string();
             } else {
                 if st.path_stack.is_empty() && ldir.path != "根目录" {
@@ -765,6 +830,20 @@ fn handle_frame(
         InboundFrame::List(item) => {
             let is_dir = matches!(item.item_type, 'D' | 'C' | 'O' | '0' | '1' | 'n' | '2' | '5' | '6');
             let mut st = state.lock().unwrap();
+            if let Some(job) = st.index_crawl.as_mut() {
+                if let Some((cur_disk, _, cur_path)) = job.current_dir.as_ref() {
+                    if item.disk == *cur_disk {
+                        if is_dir {
+                            if !job.visited.contains(&(item.disk, item.idx)) {
+                                job.queue.push_back((item.disk, item.idx, format!("{cur_path} / {}", item.name)));
+                            }
+                        } else {
+                            job.collected_tracks.push((item.disk, item.idx, item.name, cur_path.clone()));
+                        }
+                    }
+                }
+                return;
+            }
             if let Some(job) = st.validation.as_mut() {
                 if !is_dir {
                     job.current_matches.push((item.disk, item.idx, item.name));
@@ -777,7 +856,8 @@ fn handle_frame(
             let (title, subtitle) = if st.snapshot.browser.is_search_mode {
                 let mut parts = item.name.splitn(2, '\n');
                 let t = parts.next().unwrap_or("").trim().to_string();
-                let s = parts.next().unwrap_or("").trim().trim_start_matches('@').to_string();
+                let s_raw = parts.next().unwrap_or("").trim().trim_start_matches('@').to_string();
+                let s = storage.lookup_full_path(item.disk, item.idx, &t).unwrap_or(s_raw);
                 (t, s)
             } else {
                 (item.name, String::new())
@@ -810,9 +890,24 @@ fn handle_frame(
             let _ = cmd_tx.try_send(cmd_pdir(0, 0));
         }
         InboundFrame::Noti => {
-            advance_validation_step(state, storage, cb, cmd_tx);
+            let has_crawl = state.lock().unwrap().index_crawl.is_some();
+            if has_crawl {
+                advance_index_crawl(state, storage, cb, cmd_tx);
+                return;
+            }
+            let has_validation = state.lock().unwrap().validation.is_some();
+            if has_validation {
+                advance_validation_step(state, storage, cb, cmd_tx);
+                return;
+            }
+            maybe_start_index_after_root(state, storage, cb, cmd_tx);
         }
         InboundFrame::NoFile => {
+            let has_crawl = state.lock().unwrap().index_crawl.is_some();
+            if has_crawl {
+                advance_index_crawl(state, storage, cb, cmd_tx);
+                return;
+            }
             let has_validation = state.lock().unwrap().validation.is_some();
             if has_validation {
                 advance_validation_step(state, storage, cb, cmd_tx);
@@ -1063,5 +1158,120 @@ fn advance_validation_step(
     }
     if let Some(snap) = snap_to_emit {
         cb.on_snapshot(snap);
+    }
+}
+
+fn compute_root_signature(root_disks: &HashMap<i32, String>) -> String {
+    let mut entries: Vec<(i32, String)> = root_disks
+        .iter()
+        .filter(|(&d, _)| d != 998 && d != 999)
+        .map(|(&d, n)| (d, n.clone()))
+        .collect();
+    entries.sort_by_key(|(d, _)| *d);
+    entries
+        .into_iter()
+        .map(|(d, n)| format!("{d}:{n}"))
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+fn maybe_start_index_after_root(
+    state: &Arc<Mutex<InnerState>>,
+    storage: &Arc<Storage>,
+    cb: &Arc<dyn CoreCallback>,
+    cmd_tx: &mpsc::Sender<String>,
+) {
+    let first_cmd = {
+        let mut st = state.lock().unwrap();
+        if st.snapshot.browser.current_disk >= 0 || st.snapshot.browser.is_search_mode {
+            return;
+        }
+        let sig = compute_root_signature(&st.root_disks);
+        if sig.is_empty() {
+            st.pending_manual_index = false;
+            return;
+        }
+        let manual = st.pending_manual_index;
+        st.pending_manual_index = false;
+        let saved_sig = storage.get_pref("index_root_sig").ok().flatten().unwrap_or_default();
+        let has_index = storage.count_track_index() > 0;
+        if !manual && has_index && saved_sig == sig {
+            return;
+        }
+        let mut queue = VecDeque::new();
+        let mut roots: Vec<(i32, String)> = st
+            .root_disks
+            .iter()
+            .filter(|(&d, _)| d != 998 && d != 999)
+            .map(|(&d, n)| (d, n.clone()))
+            .collect();
+        roots.sort_by_key(|(d, _)| *d);
+        for (d, n) in roots {
+            queue.push_back((d, 0, n));
+        }
+        let Some((d, idx, p)) = queue.pop_front() else {
+            return;
+        };
+        let mut visited = HashSet::new();
+        visited.insert((d, idx));
+        st.index_crawl = Some(IndexCrawlJob {
+            queue,
+            visited,
+            collected_tracks: Vec::new(),
+            current_dir: Some((d, idx, p)),
+            dir_count: 1,
+            pending_signature: sig,
+        });
+        Some(cmd_ldir(d, idx))
+    };
+    if let Some(cmd) = first_cmd {
+        let _ = cmd_tx.try_send(cmd);
+        cb.on_toast("正在后台同步曲库路径索引...".to_string());
+    }
+}
+
+fn advance_index_crawl(
+    state: &Arc<Mutex<InnerState>>,
+    storage: &Arc<Storage>,
+    cb: &Arc<dyn CoreCallback>,
+    cmd_tx: &mpsc::Sender<String>,
+) {
+    let mut next_cmd: Option<String> = None;
+    let mut finish_toast: Option<String> = None;
+    let mut restore_root = false;
+
+    {
+        let mut st = state.lock().unwrap();
+        let Some(mut job) = st.index_crawl.take() else {
+            return;
+        };
+        while let Some((d, idx, p)) = job.queue.pop_front() {
+            if job.visited.insert((d, idx)) {
+                job.current_dir = Some((d, idx, p));
+                job.dir_count += 1;
+                next_cmd = Some(cmd_ldir(d, idx));
+                break;
+            }
+        }
+        if next_cmd.is_some() {
+            st.index_crawl = Some(job);
+        } else {
+            let dirs = job.dir_count;
+            let tracks = job.collected_tracks.len();
+            let _ = storage.replace_track_index(&job.collected_tracks);
+            let _ = storage.set_pref("index_root_sig", &job.pending_signature);
+            finish_toast = Some(format!("曲库索引完成：{dirs} 个目录，{tracks} 首曲目"));
+            restore_root = true;
+        }
+    }
+
+    if let Some(cmd) = next_cmd {
+        let _ = cmd_tx.try_send(cmd);
+    }
+    if let Some(msg) = finish_toast {
+        cb.on_toast(msg);
+    }
+    if restore_root {
+        let _ = cmd_tx.try_send(cmd_pdir(0, 0));
     }
 }

@@ -68,6 +68,16 @@ impl Storage {
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS track_index (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                disk      INTEGER NOT NULL,
+                idx       INTEGER NOT NULL,
+                title     TEXT NOT NULL,
+                full_path TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_track_index_disk_idx ON track_index(disk, idx);
+            CREATE INDEX IF NOT EXISTS idx_track_index_title ON track_index(title);
             ",
         )?;
         Ok(Self {
@@ -97,6 +107,54 @@ impl Storage {
             out.push(r?);
         }
         Ok(out)
+    }
+
+    pub fn replace_track_index(&self, entries: &[(i32, i32, String, String)]) -> Result<(), CoreError> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM track_index", [])?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO track_index (disk, idx, title, full_path) VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for (disk, idx, title, full_path) in entries {
+                stmt.execute(params![disk, idx, title, full_path])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn count_track_index(&self) -> usize {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row("SELECT COUNT(*) FROM track_index", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as usize
+    }
+
+    pub fn lookup_full_path(&self, disk: i32, idx: i32, title: &str) -> Option<String> {
+        let conn = self.conn.lock().unwrap();
+        if let Ok(path) = conn.query_row(
+            "SELECT full_path FROM track_index WHERE disk = ?1 AND idx = ?2 LIMIT 1",
+            params![disk, idx],
+            |r| r.get::<_, String>(0),
+        ) {
+            return Some(path);
+        }
+        conn.query_row(
+            "SELECT full_path FROM track_index WHERE disk = ?1 AND title = ?2 LIMIT 1",
+            params![disk, title],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .or_else(|| {
+            conn.query_row(
+                "SELECT full_path FROM track_index WHERE title = ?1 LIMIT 1",
+                params![title],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+        })
     }
 
     pub fn create_playlist(&self, name: &str) -> Result<i64, CoreError> {

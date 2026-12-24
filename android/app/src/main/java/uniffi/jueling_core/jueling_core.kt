@@ -835,6 +835,8 @@ internal open class UniffiVTableCallbackInterfaceCoreCallback(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -900,6 +902,8 @@ internal interface UniffiLib : Library {
     fun uniffi_jueling_core_fn_method_juelingcore_play_queue_index(`ptr`: Pointer,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_prev_track(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_rebuild_track_index(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_refresh_playlists_snapshot(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1099,6 +1103,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_prev_track(
     ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_rebuild_track_index(
+    ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_refresh_playlists_snapshot(
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_refresh_sources(
@@ -1226,6 +1232,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_prev_track() != 40417.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_rebuild_track_index() != 49986.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_refresh_playlists_snapshot() != 53634.toShort()) {
@@ -1729,6 +1738,8 @@ public interface JuelingCoreInterface {
     
     fun `prevTrack`()
     
+    fun `rebuildTrackIndex`()
+    
     fun `refreshPlaylistsSnapshot`()
     
     fun `refreshSources`()
@@ -2082,6 +2093,17 @@ open class JuelingCore: Disposable, AutoCloseable, JuelingCoreInterface {
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_prev_track(
+        it, _status)
+}
+    }
+    
+    
+
+    override fun `rebuildTrackIndex`()
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_rebuild_track_index(
         it, _status)
 }
     }

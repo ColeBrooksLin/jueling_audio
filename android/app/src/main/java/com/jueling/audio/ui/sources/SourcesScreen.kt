@@ -107,9 +107,16 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     }
                     IconButton(
                         onClick = { CoreRepository.refreshSources() },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新媒体源", tint = AmberGold, modifier = Modifier.size(18.dp))
+                    }
+                    TextButton(
+                        onClick = { CoreRepository.rebuildTrackIndex() },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text("建索引", color = AmberGold, fontSize = 11.sp)
                     }
                 }
             } else {
