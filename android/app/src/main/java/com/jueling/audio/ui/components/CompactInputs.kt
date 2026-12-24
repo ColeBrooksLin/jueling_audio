@@ -22,7 +22,8 @@ fun CompactTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = CardDark
+    containerColor: Color = CardDark,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     Surface(
         color = containerColor,
@@ -30,23 +31,29 @@ fun CompactTextField(
         border = BorderStroke(1.dp, CardBorder),
         modifier = modifier.height(42.dp)
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.CenterStart
+                .padding(start = 12.dp, end = if (trailingContent != null) 4.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (value.isEmpty()) {
-                Text(placeholder, color = TextMuted, fontSize = 12.sp, maxLines = 1)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (value.isEmpty()) {
+                    Text(placeholder, color = TextMuted, fontSize = 12.sp, maxLines = 1)
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+                    cursorBrush = SolidColor(AmberGold),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
-                cursorBrush = SolidColor(AmberGold),
-                modifier = Modifier.fillMaxWidth()
-            )
+            trailingContent?.invoke()
         }
     }
 }

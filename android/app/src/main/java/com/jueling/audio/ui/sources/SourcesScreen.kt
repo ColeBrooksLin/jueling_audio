@@ -59,12 +59,46 @@ fun SourcesScreen(snapshot: AppSnapshot) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CompactTextField(
                 value = searchText,
-                onValueChange = { searchText = it },
+                onValueChange = {
+                    searchText = it
+                    if (it.isEmpty() && snapshot.browser.isSearchMode) {
+                        CoreRepository.refreshSources()
+                    }
+                },
                 placeholder = "全局搜索曲目 / 专辑...",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                trailingContent = if (searchText.isNotEmpty() || snapshot.browser.isSearchMode) {
+                    {
+                        IconButton(
+                            onClick = {
+                                searchText = ""
+                                if (snapshot.browser.isSearchMode) {
+                                    CoreRepository.refreshSources()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "清除搜索",
+                                tint = TextMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                } else null
             )
             Button(
-                onClick = { CoreRepository.search(searchText) },
+                onClick = {
+                    if (searchText.isBlank()) {
+                        searchText = ""
+                        if (snapshot.browser.isSearchMode) {
+                            CoreRepository.refreshSources()
+                        }
+                    } else {
+                        CoreRepository.search(searchText)
+                    }
+                },
                 modifier = Modifier.height(42.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                 shape = RoundedCornerShape(11.dp)
@@ -73,13 +107,14 @@ fun SourcesScreen(snapshot: AppSnapshot) {
             }
         }
 
-        // Top Navigation: Root ("设备目录" | "NAS") vs Subdirectory Breadcrumb
-        Surface(
-            color = CardDark,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, CardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // Top Navigation: Root ("设备目录" | "NAS") vs Subdirectory Breadcrumb (hidden in search mode)
+        if (!snapshot.browser.isSearchMode) {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
             if (isAtRoot) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -149,6 +184,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     )
                 }
             }
+            }
         }
 
         // Directory / Media Items
@@ -156,13 +192,23 @@ fun SourcesScreen(snapshot: AppSnapshot) {
         if (items.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("点击下方按钮加载本机存储与 NAS 源", color = TextMuted, fontSize = 13.sp)
-                    OutlinedButton(onClick = { CoreRepository.refreshSources() }) {
-                        Text("重新加载媒体源")
-                    }
-                    if (isAtRoot && rootSegment == 1) {
-                        Button(onClick = { showNasSheet = true }) {
-                            Text("+ 添加 / 管理 NAS")
+                    if (snapshot.browser.isSearchMode) {
+                        Text("未找到匹配的曲目", color = TextMuted, fontSize = 13.sp)
+                        OutlinedButton(onClick = {
+                            searchText = ""
+                            CoreRepository.refreshSources()
+                        }) {
+                            Text("清除搜索")
+                        }
+                    } else {
+                        Text("点击下方按钮加载本机存储与 NAS 源", color = TextMuted, fontSize = 13.sp)
+                        OutlinedButton(onClick = { CoreRepository.refreshSources() }) {
+                            Text("重新加载媒体源")
+                        }
+                        if (isAtRoot && rootSegment == 1) {
+                            Button(onClick = { showNasSheet = true }) {
+                                Text("+ 添加 / 管理 NAS")
+                            }
                         }
                     }
                 }

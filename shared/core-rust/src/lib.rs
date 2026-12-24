@@ -68,6 +68,7 @@ struct InnerState {
     root_disks: HashMap<i32, String>,
     index_crawl: Option<IndexCrawlJob>,
     pending_manual_index: bool,
+    startup_index_done: bool,
 }
 
 #[derive(uniffi::Object)]
@@ -126,6 +127,7 @@ impl JuelingCore {
             root_disks: HashMap::new(),
             index_crawl: None,
             pending_manual_index: false,
+            startup_index_done: false,
         }));
         let cb: Arc<dyn CoreCallback> = Arc::from(callback);
 
@@ -332,7 +334,9 @@ impl JuelingCore {
     }
 
     pub fn search(&self, keyword: String) {
-        if !keyword.trim().is_empty() {
+        if keyword.trim().is_empty() {
+            self.refresh_sources();
+        } else {
             self.send_raw(cmd_srch(&keyword));
         }
     }
@@ -1183,7 +1187,10 @@ fn maybe_start_index_after_root(
 ) {
     let first_cmd = {
         let mut st = state.lock().unwrap();
-        if st.snapshot.browser.current_disk >= 0 || st.snapshot.browser.is_search_mode {
+        if st.index_crawl.is_some()
+            || st.snapshot.browser.current_disk >= 0
+            || st.snapshot.browser.is_search_mode
+        {
             return;
         }
         let sig = compute_root_signature(&st.root_disks);
@@ -1192,12 +1199,14 @@ fn maybe_start_index_after_root(
             return;
         }
         let manual = st.pending_manual_index;
+        let needs_startup_refresh = !st.startup_index_done;
         st.pending_manual_index = false;
         let saved_sig = storage.get_pref("index_root_sig").ok().flatten().unwrap_or_default();
         let has_index = storage.count_track_index() > 0;
-        if !manual && has_index && saved_sig == sig {
+        if !manual && !needs_startup_refresh && has_index && saved_sig == sig {
             return;
         }
+        st.startup_index_done = true;
         let mut queue = VecDeque::new();
         let mut roots: Vec<(i32, String)> = st
             .root_disks
