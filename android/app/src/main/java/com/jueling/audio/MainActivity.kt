@@ -54,6 +54,7 @@ fun JuelingMainShell() {
     val snapshot by CoreRepository.snapshot.collectAsStateWithLifecycle()
     var currentTab by remember { mutableStateOf(MainTab.Sources) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var miniPlayerCollapsed by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
@@ -101,52 +102,105 @@ fun JuelingMainShell() {
         bottomBar = {
             Column {
                 if (currentTab != MainTab.Player && snapshot.player.trackTitle.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .clickable { currentTab = MainTab.Player },
-                        color = Color(0xFF1D212A),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    if (miniPlayerCollapsed) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.CenterEnd
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    snapshot.player.trackTitle,
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "${snapshot.player.audioSpec.formatName} · ${snapshot.player.dirName}",
-                                    color = TextMuted,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { showQueueSheet = true }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Default.QueueMusic, contentDescription = "队列", tint = TextMuted)
-                                }
-                                IconButton(
-                                    onClick = { CoreRepository.togglePlay() },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(AmberGold)
+                            Surface(
+                                color = Color(0xFF1D212A),
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.clickable { miniPlayerCollapsed = false }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        if (snapshot.player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = "播放/暂停",
-                                        tint = BgObsidian
+                                        Icons.Default.KeyboardArrowLeft,
+                                        contentDescription = "展开迷你播放条",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(18.dp)
                                     )
+                                    IconButton(
+                                        onClick = { CoreRepository.togglePlay() },
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(AmberGold)
+                                    ) {
+                                        Icon(
+                                            if (snapshot.player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = "播放/暂停",
+                                            tint = BgObsidian,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .clickable { currentTab = MainTab.Player },
+                            color = Color(0xFF1D212A),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                IconButton(
+                                    onClick = { miniPlayerCollapsed = true },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.KeyboardArrowRight,
+                                        contentDescription = "收起迷你播放条",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                                    Text(
+                                        snapshot.player.trackTitle,
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "${snapshot.player.audioSpec.formatName} · ${snapshot.player.dirName}",
+                                        color = TextMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { showQueueSheet = true }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Default.QueueMusic, contentDescription = "队列", tint = TextMuted)
+                                    }
+                                    IconButton(
+                                        onClick = { CoreRepository.togglePlay() },
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(AmberGold)
+                                    ) {
+                                        Icon(
+                                            if (snapshot.player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = "播放/暂停",
+                                            tint = BgObsidian
+                                        )
+                                    }
                                 }
                             }
                         }
