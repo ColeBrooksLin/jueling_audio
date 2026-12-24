@@ -107,83 +107,133 @@ fun SourcesScreen(snapshot: AppSnapshot) {
             }
         }
 
-        // Top Navigation: Root ("设备目录" | "NAS") vs Subdirectory Breadcrumb (hidden in search mode)
+        // Top Navigation: Root ("设备目录" | "NAS" + independent action pills) vs Subdirectory Breadcrumb
         if (!snapshot.browser.isSearchMode) {
-            Surface(
-                color = CardDark,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
             if (isAtRoot) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("设备目录", "NAS").forEachIndexed { idx, label ->
-                        val selected = rootSegment == idx
-                        Surface(
-                            color = if (selected) AmberGold.copy(alpha = 0.18f) else CardDark,
-                            shape = RoundedCornerShape(8.dp),
+                    Surface(
+                        color = CardDark,
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, CardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clickable { rootSegment = idx }
+                                .fillMaxSize()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    label,
-                                    color = if (selected) AmberGold else TextMuted,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
+                            listOf("设备目录", "NAS").forEachIndexed { idx, label ->
+                                val selected = rootSegment == idx
+                                Surface(
+                                    color = if (selected) AmberGold.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clickable { rootSegment = idx }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            label,
+                                            color = if (selected) AmberGold else TextMuted,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                    IconButton(
-                        onClick = { CoreRepository.refreshSources() },
-                        modifier = Modifier.size(34.dp)
+                    Surface(
+                        color = CardDark,
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, CardBorder),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clickable { CoreRepository.refreshSources() }
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新媒体源", tint = AmberGold, modifier = Modifier.size(18.dp))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "刷新媒体源",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text("刷新", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
-                    TextButton(
-                        onClick = { CoreRepository.rebuildTrackIndex() },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp)
+                    Surface(
+                        color = AmberGold.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clickable { CoreRepository.rebuildTrackIndex() }
                     ) {
-                        Text("建索引", color = AmberGold, fontSize = 11.sp)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ManageSearch,
+                                contentDescription = "重建全量索引",
+                                tint = AmberGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text("索引", color = AmberGold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = CardDark,
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (snapshot.browser.currentDisk >= 0) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (snapshot.browser.currentDisk >= 0) {
+                            TextButton(
+                                onClick = { CoreRepository.goParentOrRefresh() },
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Text("← 返回", color = AmberGold, fontSize = 12.sp)
+                            }
+                        }
                         TextButton(
-                            onClick = { CoreRepository.goParentOrRefresh() },
+                            onClick = { CoreRepository.refreshSources() },
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Text("← 返回", color = AmberGold, fontSize = 12.sp)
+                            Text("设备目录", color = AmberGold, fontSize = 12.sp)
                         }
+                        Text(
+                            snapshot.browser.currentPathLabel.ifEmpty { "根目录" },
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
+                        )
                     }
-                    TextButton(
-                        onClick = { CoreRepository.refreshSources() },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Text("设备目录", color = AmberGold, fontSize = 12.sp)
-                    }
-                    Text(
-                        snapshot.browser.currentPathLabel.ifEmpty { "根目录" },
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
-                    )
                 }
-            }
             }
         }
 
