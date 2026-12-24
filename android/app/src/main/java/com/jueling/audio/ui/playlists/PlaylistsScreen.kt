@@ -112,7 +112,9 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                                         }
                                     }
                                 }
-                                Text(track.sourceName, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val rawPath = track.dirPath.ifEmpty { track.sourceName }
+                                val displayPath = rawPath.replace(Regex("^\\d{6,12}"), "").ifEmpty { rawPath }
+                                Text(displayPath, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(onClick = {
                                 CoreRepository.removeTrackFromPlaylist(pl.id, index.toUInt())

@@ -54,6 +54,7 @@ struct InnerState {
     pending_nas_shares: Vec<String>,
     pending_play: Option<PendingPlay>,
     validation: Option<ValidationJob>,
+    path_stack: Vec<String>,
 }
 
 #[derive(uniffi::Object)]
@@ -108,6 +109,7 @@ impl JuelingCore {
             pending_nas_shares: Vec::new(),
             pending_play: None,
             validation: None,
+            path_stack: Vec::new(),
         }));
         let cb: Arc<dyn CoreCallback> = Arc::from(callback);
 
@@ -252,14 +254,34 @@ impl JuelingCore {
         } else if disk == 999 {
             self.send_raw(cmd_dlna('5'));
         } else {
+            {
+                let mut st = self.state.lock().unwrap();
+                if let Some(title) = st
+                    .snapshot
+                    .browser
+                    .items
+                    .iter()
+                    .find(|it| it.is_dir && it.disk == disk && it.idx == idx)
+                    .map(|it| it.title.clone())
+                {
+                    if st.snapshot.browser.current_disk < 0 {
+                        st.path_stack = vec![title];
+                    } else if st.path_stack.last() != Some(&title) {
+                        st.path_stack.push(title);
+                    }
+                }
+            }
             self.send_raw(cmd_ldir(disk, idx));
         }
     }
 
     pub fn go_parent_or_refresh(&self) {
-        let st = self.state.lock().unwrap();
+        let mut st = self.state.lock().unwrap();
         let disk = st.snapshot.browser.current_disk;
         let idx = st.snapshot.browser.current_dir_idx;
+        if !st.path_stack.is_empty() {
+            st.path_stack.pop();
+        }
         drop(st);
         self.send_raw(cmd_pdir(disk, idx));
     }
@@ -682,7 +704,19 @@ fn handle_frame(
             let mut st = state.lock().unwrap();
             st.snapshot.browser.current_disk = ldir.disk;
             st.snapshot.browser.current_dir_idx = ldir.dir_idx;
-            st.snapshot.browser.current_path_label = ldir.path;
+            if ldir.disk < 0 {
+                st.path_stack.clear();
+                st.snapshot.browser.current_path_label = "设备目录".to_string();
+            } else {
+                if st.path_stack.is_empty() && ldir.path != "根目录" {
+                    st.path_stack = vec![ldir.path.clone()];
+                }
+                st.snapshot.browser.current_path_label = if st.path_stack.is_empty() {
+                    ldir.path
+                } else {
+                    st.path_stack.join(" / ")
+                };
+            }
             st.snapshot.browser.is_search_mode = false;
             st.snapshot.browser.items.clear();
             let snap = st.snapshot.clone();
