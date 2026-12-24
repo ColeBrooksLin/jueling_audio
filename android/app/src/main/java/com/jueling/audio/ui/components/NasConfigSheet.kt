@@ -2,7 +2,9 @@ package com.jueling.audio.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -105,19 +107,26 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
             )
 
             if (discoveredShares.isNotEmpty()) {
-                Text("选择要挂载的共享卷：", fontSize = 12.sp, color = TextMuted)
-                discoveredShares.forEach { share ->
-                    val checked = selected[share] ?: false
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selected[share] = !checked }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(share, color = TextPrimary, fontSize = 13.sp)
-                        Checkbox(checked = checked, onCheckedChange = { selected[share] = it })
+                Text("选择要挂载的共享卷（挂载后可在媒体源中浏览子目录）：", fontSize = 12.sp, color = TextMuted)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    discoveredShares.forEach { share ->
+                        val checked = selected[share] ?: false
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selected[share] = !checked }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(share, color = TextPrimary, fontSize = 13.sp)
+                            Checkbox(checked = checked, onCheckedChange = { selected[share] = it })
+                        }
                     }
                 }
             }
