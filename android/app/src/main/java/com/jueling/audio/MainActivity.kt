@@ -9,7 +9,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,10 +24,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jueling.audio.bridge.CoreRepository
 import com.jueling.audio.ui.components.QueueBottomSheet
@@ -62,6 +65,8 @@ fun JuelingMainShell() {
     var currentTab by remember { mutableStateOf(MainTab.Sources) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var miniPlayerCollapsed by remember { mutableStateOf(false) }
+    var miniOffsetY by remember { mutableFloatStateOf(0f) }
+    var containerHeightPx by remember { mutableFloatStateOf(1200f) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
@@ -173,7 +178,12 @@ fun JuelingMainShell() {
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .onSizeChanged { containerHeightPx = it.height.toFloat() }
+        ) {
             when (currentTab) {
                 MainTab.Sources -> SourcesScreen(snapshot = snapshot)
                 MainTab.Playlists -> PlaylistsScreen(snapshot = snapshot)
@@ -185,13 +195,17 @@ fun JuelingMainShell() {
             }
 
             if ((currentTab == MainTab.Sources || currentTab == MainTab.Playlists) && snapshot.player.trackTitle.isNotEmpty()) {
+                val maxUpPx = -(containerHeightPx - 280f).coerceAtLeast(200f)
                 FloatingMiniPlayer(
                     snapshot = snapshot,
                     collapsed = miniPlayerCollapsed,
                     onToggleCollapse = { miniPlayerCollapsed = it },
+                    onDragY = { dy -> miniOffsetY = (miniOffsetY + dy).coerceIn(maxUpPx, 0f) },
                     onOpenPlayer = { currentTab = MainTab.Player },
                     onOpenQueue = { showQueueSheet = true },
-                    modifier = Modifier.align(Alignment.BottomEnd)
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset { IntOffset(0, miniOffsetY.roundToInt()) }
                 )
             }
         }
@@ -210,6 +224,7 @@ private fun FloatingMiniPlayer(
     snapshot: uniffi.jueling_core.AppSnapshot,
     collapsed: Boolean,
     onToggleCollapse: (Boolean) -> Unit,
+    onDragY: (Float) -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier
@@ -263,8 +278,10 @@ private fun FloatingMiniPlayer(
                     .width(54.dp)
                     .height(68.dp)
                     .pointerInput(Unit) {
-                        detectHorizontalDragGestures { _, dragAmount ->
-                            if (dragAmount < -18f) onToggleCollapse(false)
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            if (dragAmount.x < -18f) onToggleCollapse(false)
+                            onDragY(dragAmount.y)
                         }
                     }
                     .clickable { onToggleCollapse(false) }
@@ -303,8 +320,10 @@ private fun FloatingMiniPlayer(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .pointerInput(Unit) {
-                        detectHorizontalDragGestures { _, dragAmount ->
-                            if (dragAmount > 20f) onToggleCollapse(true)
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            if (dragAmount.x > 20f) onToggleCollapse(true)
+                            onDragY(dragAmount.y)
                         }
                     }
                     .clickable { onOpenPlayer() },

@@ -744,15 +744,26 @@ fn handle_frame(
             drop(st);
             cb.on_snapshot(snap);
         }
-        InboundFrame::SearchHeader(_) => {
+        InboundFrame::SearchHeader(header) => {
             let mut st = state.lock().unwrap();
             if let Some(job) = st.validation.as_mut() {
                 job.current_matches.clear();
+                return;
             }
+            st.snapshot.browser.is_search_mode = true;
+            st.snapshot.browser.current_disk = -1;
+            st.snapshot.browser.current_path_label = if header.trim().is_empty() {
+                "搜索结果".to_string()
+            } else {
+                header.trim().to_string()
+            };
+            st.snapshot.browser.items.clear();
+            let snap = st.snapshot.clone();
+            drop(st);
+            cb.on_snapshot(snap);
         }
         InboundFrame::List(item) => {
             let is_dir = matches!(item.item_type, 'D' | 'C' | 'O' | '0' | '1' | 'n' | '2' | '5' | '6');
-            let is_fav = !is_dir && storage.is_favorite(&item.name).unwrap_or(false);
             let mut st = state.lock().unwrap();
             if let Some(job) = st.validation.as_mut() {
                 if !is_dir {
@@ -760,16 +771,25 @@ fn handle_frame(
                 }
                 return;
             }
-            if st.snapshot.browser.current_disk < 0 {
+            if st.snapshot.browser.current_disk < 0 && !st.snapshot.browser.is_search_mode {
                 st.root_disks.insert(item.disk, item.name.clone());
             }
+            let (title, subtitle) = if st.snapshot.browser.is_search_mode {
+                let mut parts = item.name.splitn(2, '\n');
+                let t = parts.next().unwrap_or("").trim().to_string();
+                let s = parts.next().unwrap_or("").trim().trim_start_matches('@').to_string();
+                (t, s)
+            } else {
+                (item.name, String::new())
+            };
+            let is_fav = !is_dir && storage.is_favorite(&title).unwrap_or(false);
             st.snapshot.browser.items.push(MediaItem {
                 disk: item.disk,
                 idx: item.idx,
                 item_type: item.item_type.to_string(),
                 is_dir,
-                title: item.name,
-                subtitle: String::new(),
+                title,
+                subtitle,
                 thumb_file_path: None,
                 is_fav,
             });

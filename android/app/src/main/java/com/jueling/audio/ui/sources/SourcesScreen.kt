@@ -338,25 +338,27 @@ fun SourcesScreen(snapshot: AppSnapshot) {
         } else {
             val fileTracks = remember(items) {
                 items.filter { !it.isDir }.map {
+                    val src = it.subtitle.ifEmpty { snapshot.browser.currentPathLabel.ifEmpty { "设备" } }
                     QueueTrack(
                         title = it.title,
-                        sourceName = snapshot.browser.currentPathLabel.ifEmpty { "设备" },
+                        sourceName = src,
                         fmtLabel = "",
                         disk = it.disk,
                         idx = it.idx,
-                        dirPath = snapshot.browser.currentPathLabel
+                        dirPath = src
                     )
                 }
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 itemsIndexed(items) { _, item ->
+                    val trackSrc = item.subtitle.ifEmpty { snapshot.browser.currentPathLabel.ifEmpty { "设备" } }
                     val track = QueueTrack(
                         title = item.title,
-                        sourceName = snapshot.browser.currentPathLabel.ifEmpty { "设备" },
+                        sourceName = trackSrc,
                         fmtLabel = "",
                         disk = item.disk,
                         idx = item.idx,
-                        dirPath = snapshot.browser.currentPathLabel
+                        dirPath = trackSrc
                     )
                     Surface(
                         color = CardDark,
@@ -392,14 +394,25 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                                     contentDescription = null,
                                     tint = if (item.isDir) AmberGold else TextMuted
                                 )
-                                Text(
-                                    item.title,
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        item.title,
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (item.subtitle.isNotEmpty()) {
+                                        Text(
+                                            item.subtitle,
+                                            color = TextMuted,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                             if (!item.isDir) {
                                 Row {
