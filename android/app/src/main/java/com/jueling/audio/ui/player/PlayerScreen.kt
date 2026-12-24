@@ -65,10 +65,10 @@ fun PlayerScreen(
                 .weight(1f)
                 .clickable { showLyrics = !showLyrics }
         ) {
-            Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 if (showLyrics) {
                     Column(
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier.align(Alignment.Center).padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -84,16 +84,15 @@ fun PlayerScreen(
                             bitmap = coverBitmap,
                             contentDescription = "专辑封面",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
+                            modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(18.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(Color(0xFF78350F).copy(alpha = 0.65f), Color(0xFF242124), Color(0xFF13161E))
+                                        listOf(Color(0xFF78350F).copy(alpha = 0.72f), Color(0xFF242124), Color(0xFF13161E))
                                     )
                                 ),
                             contentAlignment = Alignment.Center
@@ -116,11 +115,11 @@ fun PlayerScreen(
                         }
                     }
                     Column(
-                        modifier = Modifier.align(Alignment.TopStart),
+                        modifier = Modifier.align(Alignment.TopStart).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
-                            color = BgObsidian.copy(alpha = 0.78f),
+                            color = Color.Black.copy(alpha = 0.52f),
                             shape = RoundedCornerShape(20.dp)
                         ) {
                             Text(
@@ -132,7 +131,7 @@ fun PlayerScreen(
                         }
                         if (player.dirName.isNotEmpty()) {
                             Surface(
-                                color = BgObsidian.copy(alpha = 0.75f),
+                                color = Color.Black.copy(alpha = 0.52f),
                                 shape = RoundedCornerShape(20.dp)
                             ) {
                                 Text(
@@ -144,19 +143,34 @@ fun PlayerScreen(
                             }
                         }
                     }
-                    TextButton(
-                        onClick = { CoreRepository.toggleCoverFace() },
-                        modifier = Modifier.align(Alignment.BottomEnd)
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.52f),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(14.dp)
+                            .clickable { CoreRepository.toggleCoverFace() }
                     ) {
-                        Text("正反面", color = TextMuted, fontSize = 11.sp)
+                        Text(
+                            "正反面",
+                            color = TextPrimary.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
-                Text(
-                    if (showLyrics) "封面" else "词",
-                    color = TextPrimary,
-                    fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
-                )
+                Surface(
+                    color = Color.Black.copy(alpha = 0.52f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(14.dp)
+                ) {
+                    Text(
+                        if (showLyrics) "封面" else "词",
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
 
@@ -216,14 +230,41 @@ fun PlayerScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // SeekBar
+        // Sleek Hi-Fi SeekBar
         val dur = player.durationSec.toFloat().coerceAtLeast(1f)
         var draggingPos by remember(player.positionSec) { mutableFloatStateOf(player.positionSec.toFloat()) }
+        val progress = (draggingPos.coerceIn(0f, dur) / dur).coerceIn(0f, 1f)
+        @OptIn(ExperimentalMaterial3Api::class)
         Slider(
             value = draggingPos.coerceIn(0f, dur),
             onValueChange = { draggingPos = it },
             onValueChangeFinished = { CoreRepository.seek(draggingPos.toUInt()) },
-            valueRange = 0f..dur
+            valueRange = 0f..dur,
+            thumb = {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(AmberGold)
+                )
+            },
+            track = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF272C3A))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AmberGold)
+                    )
+                }
+            }
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatSec(player.positionSec), color = TextMuted, fontSize = 11.sp)

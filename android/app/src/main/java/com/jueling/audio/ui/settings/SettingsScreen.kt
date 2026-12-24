@@ -1,15 +1,19 @@
 package com.jueling.audio.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +61,11 @@ fun SettingsScreen(snapshot: AppSnapshot) {
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    Button(onClick = { if (manualIp.isNotBlank()) CoreRepository.connectDevice(manualIp.trim()) }) {
+                    Button(
+                        onClick = { if (manualIp.isNotBlank()) CoreRepository.connectDevice(manualIp.trim()) },
+                        modifier = Modifier.height(52.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
                         Text("连接")
                     }
                 }
@@ -83,13 +91,40 @@ fun SettingsScreen(snapshot: AppSnapshot) {
                     Text("${snapshot.player.volume}%", fontSize = 13.sp, color = AmberGold)
                 }
                 var vol by remember(snapshot.player.volume) { mutableFloatStateOf(snapshot.player.volume.toFloat()) }
+                val volFrac = (vol / 100f).coerceIn(0f, 1f)
+                @OptIn(ExperimentalMaterial3Api::class)
                 Slider(
                     value = vol,
                     onValueChange = {
                         vol = it
                         CoreRepository.setVolume(it.toInt().toUByte())
                     },
-                    valueRange = 0f..100f
+                    valueRange = 0f..100f,
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(AmberGold)
+                        )
+                    },
+                    track = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color(0xFF272C3A))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(volFrac)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(AmberGold)
+                            )
+                        }
+                    }
                 )
             }
         }

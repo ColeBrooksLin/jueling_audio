@@ -169,7 +169,7 @@ fun JuelingMainShell() {
                 MainTab.Settings -> SettingsScreen(snapshot = snapshot)
             }
 
-            if (currentTab != MainTab.Player && snapshot.player.trackTitle.isNotEmpty()) {
+            if ((currentTab == MainTab.Sources || currentTab == MainTab.Playlists) && snapshot.player.trackTitle.isNotEmpty()) {
                 FloatingMiniPlayer(
                     snapshot = snapshot,
                     collapsed = miniPlayerCollapsed,

@@ -66,6 +66,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
             )
             Button(
                 onClick = { CoreRepository.search(searchText) },
+                modifier = Modifier.height(54.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("搜索")
