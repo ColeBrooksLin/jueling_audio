@@ -57,10 +57,8 @@ pub fn spawn_control_loop(
             loop {
                 tokio::select! {
                     Some(new_ip) = ip_rx.recv() => {
-                        if new_ip != current_ip {
-                            current_ip = new_ip;
-                            break;
-                        }
+                        current_ip = new_ip;
+                        break;
                     }
                     Some(cmd) = cmd_rx.recv() => {
                         let wire = format!("{cmd}\n");
