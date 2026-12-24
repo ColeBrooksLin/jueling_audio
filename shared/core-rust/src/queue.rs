@@ -69,6 +69,10 @@ impl QueueScheduler {
         } else if idx < self.state.current_index as usize {
             self.state.current_index -= 1;
         }
+        if !self.state.tracks.is_empty() && !self.state.is_from_playlist {
+            // Once user customizes the queue, switch to App-managed queue mode
+            self.state.is_from_playlist = true;
+        }
     }
 
     pub fn clear(&mut self) {
@@ -76,6 +80,31 @@ impl QueueScheduler {
         self.state.current_index = 0;
         self.state.is_from_playlist = false;
         self.state.queue_source_name.clear();
+    }
+
+    /// Manual "Next" button in playlist mode: always advances even during SingleLoop.
+    pub fn advance_next_manual(&mut self) -> Option<&QueueTrack> {
+        let len = self.state.tracks.len();
+        if len == 0 {
+            return None;
+        }
+        self.state.current_index = match self.state.play_mode {
+            PlayMode::ListLoop | PlayMode::SingleLoop => ((self.state.current_index as usize + 1) % len) as u32,
+            PlayMode::Shuffle => {
+                if len == 1 {
+                    0
+                } else {
+                    self.rng_seed = self.rng_seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let mut next = ((self.rng_seed >> 32) as usize) % len;
+                    if next == self.state.current_index as usize {
+                        next = (next + 1) % len;
+                    }
+                    next as u32
+                }
+            }
+        };
+        self.arm_guard();
+        self.current_track()
     }
 
     pub fn advance_next(&mut self) -> Option<&QueueTrack> {
@@ -120,6 +149,25 @@ impl QueueScheduler {
     fn arm_guard(&mut self) {
         self.switch_guard_until = Some(Instant::now() + Duration::from_millis(1500));
         self.last_position_sec = 0;
+    }
+
+    /// Sync queue highlight from hardware :info: when in native directory mode.
+    pub fn sync_from_info(&mut self, disk: i32, idx: i32) -> bool {
+        if self.state.is_from_playlist || self.state.tracks.is_empty() {
+            return false;
+        }
+        if let Some(pos) = self
+            .state
+            .tracks
+            .iter()
+            .position(|t| t.disk == disk && t.idx == idx)
+        {
+            if self.state.current_index != pos as u32 {
+                self.state.current_index = pos as u32;
+                return true;
+            }
+        }
+        false
     }
 
     /// Evaluate incoming :info: status; returns next track to CMD_PONE if playlist auto-advance triggers.

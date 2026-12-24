@@ -93,18 +93,33 @@ fun PlayerScreen(
                             Icon(Icons.Default.Album, contentDescription = null, tint = AmberGold, modifier = Modifier.size(72.dp))
                         }
                     }
-                    if (player.dirName.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.align(Alignment.TopStart),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Surface(
-                            color = BgObsidian.copy(alpha = 0.75f),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.align(Alignment.TopStart)
+                            color = BgObsidian.copy(alpha = 0.78f),
+                            shape = RoundedCornerShape(20.dp)
                         ) {
                             Text(
-                                "目录: ${player.dirName}",
-                                color = AmberGold,
+                                if (snapshot.queue.isFromPlaylist) "歌单队列接管" else "原机目录播放",
+                                color = if (snapshot.queue.isFromPlaylist) AmberGold else TextMuted,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
+                        }
+                        if (player.dirName.isNotEmpty()) {
+                            Surface(
+                                color = BgObsidian.copy(alpha = 0.75f),
+                                shape = RoundedCornerShape(20.dp)
+                            ) {
+                                Text(
+                                    "目录: ${player.dirName}",
+                                    color = AmberGold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                     TextButton(

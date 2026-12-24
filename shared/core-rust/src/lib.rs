@@ -390,15 +390,19 @@ impl JuelingCore {
         let maybe_cmd = {
             let mut st = self.state.lock().unwrap();
             if st.scheduler.state().is_from_playlist {
-                let c = st.scheduler.advance_next().map(|t| cmd_pone(t.disk, t.idx));
+                let c = st.scheduler.advance_next_manual().map(|t| cmd_pone(t.disk, t.idx));
                 st.snapshot.queue = st.scheduler.state().clone();
+                let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
                 c
             } else {
                 None
             }
         };
         match maybe_cmd {
-            Some(c) => self.send_raw(c),
+            Some(c) => {
+                self.send_raw(c);
+                self.emit_snapshot();
+            }
             None => self.send_raw(cmd_next().to_string()),
         }
     }
@@ -409,13 +413,17 @@ impl JuelingCore {
             if st.scheduler.state().is_from_playlist {
                 let c = st.scheduler.advance_prev().map(|t| cmd_pone(t.disk, t.idx));
                 st.snapshot.queue = st.scheduler.state().clone();
+                let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
                 c
             } else {
                 None
             }
         };
         match maybe_cmd {
-            Some(c) => self.send_raw(c),
+            Some(c) => {
+                self.send_raw(c);
+                self.emit_snapshot();
+            }
             None => self.send_raw(cmd_prev().to_string()),
         }
     }
@@ -439,12 +447,15 @@ impl JuelingCore {
             PlayMode::Shuffle => PlayMode::SingleLoop,
             PlayMode::SingleLoop => PlayMode::ListLoop,
         };
+        let is_playlist = st.scheduler.state().is_from_playlist;
         st.scheduler.set_play_mode(next_mode);
         st.snapshot.player.play_mode = next_mode;
         st.snapshot.queue = st.scheduler.state().clone();
         let _ = self.storage.set_pref("play_mode", next_mode.as_str());
         drop(st);
-        self.send_raw(cmd_mode().to_string());
+        if !is_playlist {
+            self.send_raw(cmd_mode().to_string());
+        }
         self.emit_snapshot();
     }
 
@@ -620,6 +631,9 @@ fn handle_frame(
             st.snapshot.settings.dsd_filter_index = (info.dsd_filter as u8).saturating_sub(b'0').min(1);
 
             let is_playing_now = st.snapshot.player.is_playing;
+            if st.scheduler.sync_from_info(info.disk, info.idx) {
+                st.snapshot.queue = st.scheduler.state().clone();
+            }
             if let Some(next) = st.scheduler.on_info_tick(
                 info.disk,
                 info.idx,

@@ -43,9 +43,20 @@ fun QueueBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("当前播放", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Text("(${queue.tracks.size})", fontSize = 13.sp, color = TextMuted)
+                    Surface(
+                        color = BgObsidian,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            if (queue.isFromPlaylist) "歌单队列接管" else "原机目录播放",
+                            fontSize = 10.sp,
+                            color = if (queue.isFromPlaylist) AmberGold else TextMuted,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = "关闭", tint = TextMuted)
