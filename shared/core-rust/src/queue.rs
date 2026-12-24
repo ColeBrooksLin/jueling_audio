@@ -6,6 +6,7 @@ pub struct QueueScheduler {
     state: PlayQueueState,
     switch_guard_until: Option<Instant>,
     last_position_sec: u32,
+    seen_expected_playing: bool,
     rng_seed: u64,
 }
 
@@ -17,6 +18,7 @@ impl QueueScheduler {
             state,
             switch_guard_until: None,
             last_position_sec: 0,
+            seen_expected_playing: false,
             rng_seed: 0x9e37_79b9_7f4a_7c15,
         }
     }
@@ -173,6 +175,7 @@ impl QueueScheduler {
     fn arm_guard(&mut self) {
         self.switch_guard_until = Some(Instant::now() + Duration::from_millis(1500));
         self.last_position_sec = 0;
+        self.seen_expected_playing = false;
     }
 
     /// Sync queue highlight from hardware :info: when in native directory mode.
@@ -215,11 +218,22 @@ impl QueueScheduler {
             self.switch_guard_until = None;
         }
 
-        let expected = self.current_track()?;
+        let (exp_disk, exp_idx) = {
+            let expected = self.current_track()?;
+            (expected.disk, expected.idx)
+        };
+        if exp_disk == disk && exp_idx == idx {
+            self.seen_expected_playing = true;
+        }
+        if !self.seen_expected_playing {
+            self.last_position_sec = pos_sec;
+            return None;
+        }
+
         let natural_end = duration_sec > 0
             && self.last_position_sec >= duration_sec.saturating_sub(2)
             && (pos_sec <= 1 || !is_playing);
-        let drifted = expected.disk != disk || expected.idx != idx;
+        let drifted = exp_disk != disk || exp_idx != idx;
 
         self.last_position_sec = pos_sec;
         if natural_end || drifted {
@@ -251,7 +265,11 @@ mod tests {
 
         // Clear guard manually for deterministic unit test
         qs.switch_guard_until = None;
-        qs.last_position_sec = 199;
+        // Even after guard expires, if expected track hasn't been seen yet, do NOT loop-skip
+        assert!(qs.on_info_tick(9, 99, 10, 200, true).is_none());
+
+        // Once expected track (1, 10) is seen near end, natural end advances to T2
+        assert!(qs.on_info_tick(1, 10, 199, 200, true).is_none());
         let next = qs.on_info_tick(1, 10, 0, 200, false).unwrap();
         assert_eq!(next.title, "T2");
     }
