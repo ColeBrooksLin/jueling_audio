@@ -130,31 +130,46 @@ fun JuelingMainShell() {
             }
         },
         bottomBar = {
-            Column {
+            Column(modifier = Modifier.background(Color(0xFF11141B))) {
                 HorizontalDivider(thickness = 1.dp, color = CardBorder)
-                NavigationBar(containerColor = Color(0xFF11141B)) {
-                MainTab.entries.forEach { tab ->
-                    val icon = when (tab) {
-                        MainTab.Sources -> Icons.Default.Storage
-                        MainTab.Playlists -> Icons.Default.Favorite
-                        MainTab.Player -> Icons.Default.MusicNote
-                        MainTab.Settings -> Icons.Default.Tune
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MainTab.entries.forEach { tab ->
+                        val selected = currentTab == tab
+                        val icon = when (tab) {
+                            MainTab.Sources -> Icons.Default.Storage
+                            MainTab.Playlists -> Icons.Default.Favorite
+                            MainTab.Player -> Icons.Default.MusicNote
+                            MainTab.Settings -> Icons.Default.Tune
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable { currentTab = tab },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) AmberGold else TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                tab.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) AmberGold else TextMuted
+                            )
+                        }
                     }
-                    NavigationBarItem(
-                        selected = currentTab == tab,
-                        onClick = { currentTab = tab },
-                        icon = { Icon(icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = AmberGold,
-                            selectedTextColor = AmberGold,
-                            unselectedIconColor = TextMuted,
-                            unselectedTextColor = TextMuted,
-                            indicatorColor = AmberGold.copy(alpha = 0.14f)
-                        )
-                    )
                 }
-            }
             }
         }
     ) { innerPadding ->

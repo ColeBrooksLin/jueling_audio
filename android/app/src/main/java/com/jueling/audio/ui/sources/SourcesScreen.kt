@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jueling.audio.bridge.CoreRepository
 import com.jueling.audio.ui.components.AddToPlaylistSheet
+import com.jueling.audio.ui.components.CompactTextField
 import com.jueling.audio.ui.components.NasConfigSheet
 import com.jueling.audio.ui.theme.*
 import uniffi.jueling_core.AppSnapshot
@@ -56,20 +57,19 @@ fun SourcesScreen(snapshot: AppSnapshot) {
     ) {
         // Search Bar
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            CompactTextField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                placeholder = { Text("全局搜索曲目 / 专辑...", fontSize = 13.sp) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
+                placeholder = "全局搜索曲目 / 专辑...",
+                modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = { CoreRepository.search(searchText) },
-                modifier = Modifier.height(54.dp),
-                shape = RoundedCornerShape(12.dp)
+                modifier = Modifier.height(42.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                shape = RoundedCornerShape(11.dp)
             ) {
-                Text("搜索")
+                Text("搜索", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -324,12 +324,13 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     item {
                         Button(
                             onClick = { showNasSheet = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            shape = RoundedCornerShape(11.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("添加 / 管理 NAS")
+                            Text("添加 / 管理 NAS", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

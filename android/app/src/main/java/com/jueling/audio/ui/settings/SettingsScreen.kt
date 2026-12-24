@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jueling.audio.bridge.CoreRepository
+import com.jueling.audio.ui.components.CompactTextField
 import com.jueling.audio.ui.theme.*
 import uniffi.jueling_core.AppSnapshot
 import uniffi.jueling_core.DsdOutputMode
@@ -54,19 +55,20 @@ fun SettingsScreen(snapshot: AppSnapshot) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    CompactTextField(
                         value = manualIp,
                         onValueChange = { manualIp = it },
-                        placeholder = { Text("手动输入设备 IP", fontSize = 12.sp) },
-                        singleLine = true,
+                        placeholder = "手动输入设备 IP",
+                        containerColor = BgObsidian,
                         modifier = Modifier.weight(1f)
                     )
                     Button(
                         onClick = { if (manualIp.isNotBlank()) CoreRepository.connectDevice(manualIp.trim()) },
-                        modifier = Modifier.height(52.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier.height(42.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        shape = RoundedCornerShape(11.dp)
                     ) {
-                        Text("连接")
+                        Text("连接", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

@@ -89,9 +89,11 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                     Button(
                         onClick = { CoreRepository.playPlaylist(pl.id, 0u) },
                         enabled = tracks.isNotEmpty(),
-                        shape = RoundedCornerShape(12.dp)
+                        modifier = Modifier.height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("▶ 播放全部")
+                        Text("▶ 播放全部", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
