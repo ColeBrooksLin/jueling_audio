@@ -222,6 +222,7 @@ pub enum InboundFrame {
     BmpReady,
     JpgReady,
     ImageDone,
+    Noti,
     Unknown(String),
 }
 
@@ -257,6 +258,7 @@ pub fn parse_inbound_line(raw: &str) -> Option<InboundFrame> {
         ":BMPF:" => InboundFrame::BmpReady,
         ":JPGF:" => InboundFrame::JpgReady,
         ":IMAG:" => InboundFrame::ImageDone,
+        ":NOTI:" => InboundFrame::Noti,
         ":NASV:" => InboundFrame::NasVolume(substr_from(line, 6)),
         ":SRCH:" => InboundFrame::SearchHeader(substr_from(line, 6)),
         ":FAVI:" => InboundFrame::FavHeader(substr_from(line, 6)),

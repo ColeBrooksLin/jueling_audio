@@ -75,7 +75,8 @@ object CoreRepository {
                 playMode = PlayMode.LIST_LOOP,
                 currentIndex = 0u,
                 tracks = emptyList()
-            )
+            ),
+            invalidTrackKeys = emptyList()
         )
     )
     val snapshot: StateFlow<AppSnapshot> = _snapshot.asStateFlow()
@@ -132,6 +133,8 @@ object CoreRepository {
         core?.addTrackToPlaylist(playlistId, track)
     fun removeTrackFromPlaylist(playlistId: Long, index: UInt) =
         core?.removeTrackFromPlaylist(playlistId, index)
+    fun validatePlaylist(playlistId: Long) = core?.validatePlaylist(playlistId)
+    fun clearInvalidTracks(playlistId: Long) = core?.clearInvalidTracks(playlistId)
 
     fun playPlaylist(playlistId: Long, startIndex: UInt = 0u) =
         core?.playPlaylist(playlistId, startIndex)

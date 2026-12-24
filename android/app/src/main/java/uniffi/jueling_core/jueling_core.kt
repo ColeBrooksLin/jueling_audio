@@ -831,6 +831,10 @@ internal open class UniffiVTableCallbackInterfaceCoreCallback(
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -860,6 +864,8 @@ internal interface UniffiLib : Library {
     fun uniffi_jueling_core_fn_method_juelingcore_add_track_to_playlist(`ptr`: Pointer,`playlistId`: Long,`track`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_clear_device_settings(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_clear_invalid_tracks(`ptr`: Pointer,`playlistId`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_clear_queue(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -936,6 +942,8 @@ internal interface UniffiLib : Library {
     fun uniffi_jueling_core_fn_method_juelingcore_toggle_play(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_toggle_quick_favorite(`ptr`: Pointer,`track`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_validate_playlist(`ptr`: Pointer,`playlistId`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_init_callback_vtable_corecallback(`vtable`: UniffiVTableCallbackInterfaceCoreCallback,
     ): Unit
@@ -1055,6 +1063,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_clear_device_settings(
     ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_clear_invalid_tracks(
+    ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_clear_queue(
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_connect_device(
@@ -1131,6 +1141,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_toggle_quick_favorite(
     ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_validate_playlist(
+    ): Short
     fun uniffi_jueling_core_checksum_constructor_juelingcore_new(
     ): Short
     fun uniffi_jueling_core_checksum_method_corecallback_on_snapshot(
@@ -1160,6 +1172,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_clear_device_settings() != 50723.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_clear_invalid_tracks() != 47196.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_clear_queue() != 64858.toShort()) {
@@ -1274,6 +1289,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_toggle_quick_favorite() != 35885.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_validate_playlist() != 12931.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_constructor_juelingcore_new() != 60420.toShort()) {
@@ -1675,6 +1693,8 @@ public interface JuelingCoreInterface {
     
     fun `clearDeviceSettings`()
     
+    fun `clearInvalidTracks`(`playlistId`: kotlin.Long)
+    
     fun `clearQueue`()
     
     fun `connectDevice`(`ip`: kotlin.String)
@@ -1750,6 +1770,8 @@ public interface JuelingCoreInterface {
     fun `togglePlay`()
     
     fun `toggleQuickFavorite`(`track`: QueueTrack)
+    
+    fun `validatePlaylist`(`playlistId`: kotlin.Long)
     
     companion object
 }
@@ -1859,6 +1881,17 @@ open class JuelingCore: Disposable, AutoCloseable, JuelingCoreInterface {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_clear_device_settings(
         it, _status)
+}
+    }
+    
+    
+
+    override fun `clearInvalidTracks`(`playlistId`: kotlin.Long)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_clear_invalid_tracks(
+        it, FfiConverterLong.lower(`playlistId`),_status)
 }
     }
     
@@ -2286,6 +2319,17 @@ open class JuelingCore: Disposable, AutoCloseable, JuelingCoreInterface {
     
     
 
+    override fun `validatePlaylist`(`playlistId`: kotlin.Long)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_validate_playlist(
+        it, FfiConverterLong.lower(`playlistId`),_status)
+}
+    }
+    
+    
+
     
 
     
@@ -2331,7 +2375,8 @@ data class AppSnapshot (
     var `settings`: HardwareSettings, 
     var `browser`: BrowserState, 
     var `playlists`: List<PlaylistSummary>, 
-    var `queue`: PlayQueueState
+    var `queue`: PlayQueueState, 
+    var `invalidTrackKeys`: List<kotlin.String>
 ) {
     
     companion object
@@ -2350,6 +2395,7 @@ public object FfiConverterTypeAppSnapshot: FfiConverterRustBuffer<AppSnapshot> {
             FfiConverterTypeBrowserState.read(buf),
             FfiConverterSequenceTypePlaylistSummary.read(buf),
             FfiConverterTypePlayQueueState.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -2360,7 +2406,8 @@ public object FfiConverterTypeAppSnapshot: FfiConverterRustBuffer<AppSnapshot> {
             FfiConverterTypeHardwareSettings.allocationSize(value.`settings`) +
             FfiConverterTypeBrowserState.allocationSize(value.`browser`) +
             FfiConverterSequenceTypePlaylistSummary.allocationSize(value.`playlists`) +
-            FfiConverterTypePlayQueueState.allocationSize(value.`queue`)
+            FfiConverterTypePlayQueueState.allocationSize(value.`queue`) +
+            FfiConverterSequenceString.allocationSize(value.`invalidTrackKeys`)
     )
 
     override fun write(value: AppSnapshot, buf: ByteBuffer) {
@@ -2371,6 +2418,7 @@ public object FfiConverterTypeAppSnapshot: FfiConverterRustBuffer<AppSnapshot> {
             FfiConverterTypeBrowserState.write(value.`browser`, buf)
             FfiConverterSequenceTypePlaylistSummary.write(value.`playlists`, buf)
             FfiConverterTypePlayQueueState.write(value.`queue`, buf)
+            FfiConverterSequenceString.write(value.`invalidTrackKeys`, buf)
     }
 }
 

@@ -196,6 +196,8 @@ pub struct AppSnapshot {
     pub browser: BrowserState,
     pub playlists: Vec<PlaylistSummary>,
     pub queue: PlayQueueState,
+    #[serde(default)]
+    pub invalid_track_keys: Vec<String>,
 }
 
 impl Default for AppSnapshot {
@@ -208,6 +210,7 @@ impl Default for AppSnapshot {
             browser: BrowserState::default(),
             playlists: Vec::new(),
             queue: PlayQueueState::default(),
+            invalid_track_keys: Vec::new(),
         }
     }
 }

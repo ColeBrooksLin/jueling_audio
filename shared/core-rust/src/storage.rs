@@ -194,6 +194,47 @@ impl Storage {
         Ok(())
     }
 
+    pub fn update_playlist_track_location(
+        &self,
+        playlist_id: i64,
+        old_disk: i32,
+        old_idx: i32,
+        title: &str,
+        new_disk: i32,
+        new_idx: i32,
+    ) -> Result<(), CoreError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE playlist_tracks SET disk = ?1, idx = ?2 WHERE playlist_id = ?3 AND disk = ?4 AND idx = ?5 AND title = ?6",
+            params![new_disk, new_idx, playlist_id, old_disk, old_idx, title],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_playlist_tracks_matching(&self, playlist_id: i64, keys: &[String]) -> Result<usize, CoreError> {
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, title, disk, idx FROM playlist_tracks WHERE playlist_id = ?1",
+        )?;
+        let rows: Vec<(i64, String, i32, i32)> = stmt
+            .query_map(params![playlist_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .filter_map(|r| r.ok())
+            .collect();
+        drop(stmt);
+        let mut removed = 0usize;
+        for (id, title, disk, idx) in rows {
+            let key = format!("{playlist_id}|{title}|{disk}|{idx}");
+            if keys.iter().any(|k| k == &key) {
+                conn.execute("DELETE FROM playlist_tracks WHERE id = ?1", params![id])?;
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
+
     pub fn toggle_favorite(&self, track: &QueueTrack) -> Result<bool, CoreError> {
         let conn = self.conn.lock().unwrap();
         let existing: Option<i64> = conn

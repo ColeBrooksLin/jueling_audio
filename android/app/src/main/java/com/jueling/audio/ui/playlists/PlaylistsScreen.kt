@@ -33,12 +33,34 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
         LaunchedEffect(pl.id, snapshot.playlists) {
             tracks = CoreRepository.getPlaylistTracks(pl.id)
         }
+        val invalidCount = tracks.count { t ->
+            snapshot.invalidTrackKeys.contains("${pl.id}|${t.title}|${t.disk}|${t.idx}")
+        }
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { selectedPlaylist = null }) {
                     Text("← 全部歌单", color = AmberGold)
                 }
-                Text("${tracks.size} 首曲目", color = TextMuted, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { CoreRepository.validatePlaylist(pl.id) },
+                        enabled = tracks.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("校验路径", color = AmberGold, fontSize = 12.sp)
+                    }
+                    TextButton(
+                        onClick = { CoreRepository.clearInvalidTracks(pl.id) },
+                        enabled = invalidCount > 0,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            if (invalidCount > 0) "清除失效 ($invalidCount)" else "清除失效歌曲",
+                            color = if (invalidCount > 0) RoseFav else TextMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
             Surface(color = CardDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -61,10 +83,13 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(tracks) { index, track ->
+                    val isInvalid = snapshot.invalidTrackKeys.contains("${pl.id}|${track.title}|${track.disk}|${track.idx}")
                     Surface(
                         color = CardDark,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().clickable { CoreRepository.playPlaylist(pl.id, index.toUInt()) }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isInvalid) { CoreRepository.playPlaylist(pl.id, index.toUInt()) }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -72,7 +97,21 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(track.title, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        track.title,
+                                        color = if (isInvalid) TextMuted else TextPrimary,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isInvalid) {
+                                        Surface(color = RoseFav.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
+                                            Text("已失效", color = RoseFav, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                        }
+                                    }
+                                }
                                 Text(track.sourceName, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(onClick = {

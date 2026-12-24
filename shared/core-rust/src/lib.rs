@@ -37,6 +37,15 @@ struct PendingPlay {
     auto_skip_attempts: u32,
 }
 
+struct ValidationJob {
+    playlist_id: i64,
+    tracks: Vec<QueueTrack>,
+    cursor: usize,
+    current_matches: Vec<(i32, i32, String)>,
+    healed_count: u32,
+    invalid_keys: Vec<String>,
+}
+
 struct InnerState {
     snapshot: AppSnapshot,
     scheduler: QueueScheduler,
@@ -44,6 +53,7 @@ struct InnerState {
     pending_nas_ip: String,
     pending_nas_shares: Vec<String>,
     pending_play: Option<PendingPlay>,
+    validation: Option<ValidationJob>,
 }
 
 #[derive(uniffi::Object)]
@@ -97,6 +107,7 @@ impl JuelingCore {
             pending_nas_ip: String::new(),
             pending_nas_shares: Vec::new(),
             pending_play: None,
+            validation: None,
         }));
         let cb: Arc<dyn CoreCallback> = Arc::from(callback);
 
@@ -317,6 +328,56 @@ impl JuelingCore {
     pub fn remove_track_from_playlist(&self, playlist_id: i64, index: u32) {
         let _ = self.storage.remove_track_at(playlist_id, index);
         self.refresh_playlists_snapshot();
+    }
+
+    pub fn validate_playlist(&self, playlist_id: i64) {
+        let tracks = self.storage.get_playlist_tracks(playlist_id).unwrap_or_default();
+        if tracks.is_empty() {
+            self.callback.on_toast("歌单为空，无需校验".to_string());
+            return;
+        }
+        let first_kw = search_keyword_for_title(&tracks[0].title);
+        {
+            let mut st = self.state.lock().unwrap();
+            let prefix = format!("{playlist_id}|");
+            st.snapshot.invalid_track_keys.retain(|k| !k.starts_with(&prefix));
+            st.validation = Some(ValidationJob {
+                playlist_id,
+                tracks,
+                cursor: 0,
+                current_matches: Vec::new(),
+                healed_count: 0,
+                invalid_keys: Vec::new(),
+            });
+        }
+        self.callback.on_toast("正在静默校验歌单路径（不中断当前播放）...".to_string());
+        self.send_raw(cmd_srch(&first_kw));
+    }
+
+    pub fn clear_invalid_tracks(&self, playlist_id: i64) {
+        let prefix = format!("{playlist_id}|");
+        let keys: Vec<String> = {
+            let mut st = self.state.lock().unwrap();
+            let matched: Vec<String> = st
+                .snapshot
+                .invalid_track_keys
+                .iter()
+                .filter(|k| k.starts_with(&prefix))
+                .cloned()
+                .collect();
+            st.snapshot.invalid_track_keys.retain(|k| !k.starts_with(&prefix));
+            matched
+        };
+        let removed = self
+            .storage
+            .remove_playlist_tracks_matching(playlist_id, &keys)
+            .unwrap_or(0);
+        self.refresh_playlists_snapshot();
+        self.callback.on_toast(if removed > 0 {
+            format!("已清除 {removed} 首失效歌曲")
+        } else {
+            "当前没有已标记的失效歌曲，请先点击「校验」".to_string()
+        });
     }
 
     pub fn play_playlist(&self, playlist_id: i64, start_index: u32) {
@@ -628,10 +689,22 @@ fn handle_frame(
             drop(st);
             cb.on_snapshot(snap);
         }
+        InboundFrame::SearchHeader(_) => {
+            let mut st = state.lock().unwrap();
+            if let Some(job) = st.validation.as_mut() {
+                job.current_matches.clear();
+            }
+        }
         InboundFrame::List(item) => {
             let is_dir = matches!(item.item_type, 'D' | 'C' | 'O' | '0' | '1' | 'n' | '2' | '5' | '6');
             let is_fav = !is_dir && storage.is_favorite(&item.name).unwrap_or(false);
             let mut st = state.lock().unwrap();
+            if let Some(job) = st.validation.as_mut() {
+                if !is_dir {
+                    job.current_matches.push((item.disk, item.idx, item.name));
+                }
+                return;
+            }
             st.snapshot.browser.items.push(MediaItem {
                 disk: item.disk,
                 idx: item.idx,
@@ -658,7 +731,15 @@ fn handle_frame(
             cb.on_toast("NAS 设置成功，已添加到媒体源".to_string());
             let _ = cmd_tx.try_send(cmd_pdir(0, 0));
         }
+        InboundFrame::Noti => {
+            advance_validation_step(state, storage, cb, cmd_tx);
+        }
         InboundFrame::NoFile => {
+            let has_validation = state.lock().unwrap().validation.is_some();
+            if has_validation {
+                advance_validation_step(state, storage, cb, cmd_tx);
+                return;
+            }
             let mut st = state.lock().unwrap();
             if let Some(pending) = st.pending_play.take() {
                 let toast = format!("路径已失效，已跳过：《{}》", pending.title);
@@ -781,5 +862,123 @@ fn handle_frame(
             cb.on_snapshot(snap);
         }
         _ => {}
+    }
+}
+
+fn search_keyword_for_title(title: &str) -> String {
+    let base = match title.rfind('.') {
+        Some(pos) if pos > 0 => &title[..pos],
+        _ => title,
+    };
+    base.trim().chars().take(24).collect()
+}
+
+fn match_search_result(track: &QueueTrack, matches: &[(i32, i32, String)]) -> Option<(i32, i32)> {
+    let candidates: Vec<(i32, i32, &str)> = matches
+        .iter()
+        .filter_map(|(disk, idx, raw)| {
+            let mut parts = raw.splitn(2, '\n');
+            let fname = parts.next()?.trim();
+            let src = parts.next().unwrap_or("").trim();
+            if fname == track.title {
+                Some((*disk, *idx, src))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    if let Some((d, i, _)) = candidates.iter().find(|(d, i, _)| *d == track.disk && *i == track.idx) {
+        return Some((*d, *i));
+    }
+    let clean_src = track.source_name.trim_start_matches('/');
+    if !clean_src.is_empty() {
+        if let Some((d, i, _)) = candidates.iter().find(|(_, _, s)| s.contains(clean_src)) {
+            return Some((*d, *i));
+        }
+    }
+    Some((candidates[0].0, candidates[0].1))
+}
+
+fn advance_validation_step(
+    state: &Arc<Mutex<InnerState>>,
+    storage: &Arc<Storage>,
+    cb: &Arc<dyn CoreCallback>,
+    cmd_tx: &mpsc::Sender<String>,
+) {
+    let mut finish_toast: Option<String> = None;
+    let mut next_cmd: Option<String> = None;
+    let mut snap_to_emit: Option<AppSnapshot> = None;
+
+    {
+        let mut st = state.lock().unwrap();
+        let Some(mut job) = st.validation.take() else {
+            return;
+        };
+        if job.cursor < job.tracks.len() {
+            let track = &job.tracks[job.cursor];
+            if let Some((new_disk, new_idx)) = match_search_result(track, &job.current_matches) {
+                if new_disk != track.disk || new_idx != track.idx {
+                    let _ = storage.update_playlist_track_location(
+                        job.playlist_id,
+                        track.disk,
+                        track.idx,
+                        &track.title,
+                        new_disk,
+                        new_idx,
+                    );
+                    job.healed_count += 1;
+                }
+            } else {
+                job.invalid_keys.push(format!(
+                    "{}|{}|{}|{}",
+                    job.playlist_id, track.title, track.disk, track.idx
+                ));
+            }
+            job.current_matches.clear();
+            job.cursor += 1;
+        }
+        if job.cursor < job.tracks.len() {
+            let kw = search_keyword_for_title(&job.tracks[job.cursor].title);
+            next_cmd = Some(cmd_srch(&kw));
+            st.validation = Some(job);
+        } else {
+            let total = job.tracks.len();
+            let invalid_cnt = job.invalid_keys.len();
+            let valid_cnt = total.saturating_sub(invalid_cnt);
+            let healed = job.healed_count;
+            let prefix = format!("{}|", job.playlist_id);
+            st.snapshot.invalid_track_keys.retain(|k| !k.starts_with(&prefix));
+            st.snapshot.invalid_track_keys.extend(job.invalid_keys);
+            if let Ok(pls) = storage.list_playlists() {
+                if st.scheduler.state().is_from_playlist {
+                    let src_name = st.scheduler.state().queue_source_name.clone();
+                    if let Some(pl) = pls.iter().find(|p| p.name == src_name) {
+                        if let Ok(tracks) = storage.get_playlist_tracks(pl.id) {
+                            st.scheduler.replace_tracks_preserving_current(tracks);
+                            st.snapshot.queue = st.scheduler.state().clone();
+                            let _ = storage.save_queue_snapshot(&st.snapshot.queue);
+                        }
+                    }
+                }
+                st.snapshot.playlists = pls;
+            }
+            finish_toast = Some(format!(
+                "校验完成：有效 {valid_cnt} 首，自动修复 {healed} 首，失效 {invalid_cnt} 首"
+            ));
+            snap_to_emit = Some(st.snapshot.clone());
+        }
+    }
+
+    if let Some(cmd) = next_cmd {
+        let _ = cmd_tx.try_send(cmd);
+    }
+    if let Some(msg) = finish_toast {
+        cb.on_toast(msg);
+    }
+    if let Some(snap) = snap_to_emit {
+        cb.on_snapshot(snap);
     }
 }
