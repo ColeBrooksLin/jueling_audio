@@ -35,6 +35,7 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
     var tracks by remember { mutableStateOf<List<QueueTrack>>(emptyList()) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
 
     if (selectedPlaylist != null) {
         val pl = snapshot.playlists.find { it.id == selectedPlaylist!!.id } ?: selectedPlaylist!!
@@ -67,6 +68,14 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                         onClick = { CoreRepository.clearInvalidTracks(pl.id) },
                         height = 34.dp
                     )
+                    if (!pl.isSystemFav) {
+                        CompactChipButton(
+                            text = "删除",
+                            danger = true,
+                            onClick = { deleteTarget = pl },
+                            height = 34.dp
+                        )
+                    }
                 }
             }
             Surface(
@@ -145,10 +154,8 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                 }
             }
         }
-        return
-    }
-
-    val favPlaylist = snapshot.playlists.firstOrNull { it.isSystemFav } ?: snapshot.playlists.firstOrNull()
+    } else {
+        val favPlaylist = snapshot.playlists.firstOrNull { it.isSystemFav } ?: snapshot.playlists.firstOrNull()
     val customPlaylists = snapshot.playlists.filter { it.id != favPlaylist?.id }
 
     Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -262,25 +269,33 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                                 Text("${pl.trackCount} 首曲目", color = TextMuted, fontSize = 11.sp)
                             }
                         }
-                        Surface(
-                            color = Color(0xFF232734),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, CardBorder),
-                            modifier = Modifier.clickable(enabled = pl.trackCount > 0u) {
-                                CoreRepository.playPlaylist(pl.id, 0u)
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                "▶ 播放",
-                                color = if (pl.trackCount > 0u) AmberGold else TextMuted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            CompactChipButton(
+                                text = "▶ 播放",
+                                accent = pl.trackCount > 0u,
+                                enabled = pl.trackCount > 0u,
+                                onClick = { CoreRepository.playPlaylist(pl.id, 0u) },
+                                height = 34.dp
                             )
+                            IconButton(
+                                onClick = { deleteTarget = pl },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = "删除歌单",
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -305,6 +320,26 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("删除歌单") },
+            text = { Text("确定删除歌单「${target.name}」吗？（不会删除设备上的音频文件）") },
+            confirmButton = {
+                TextButton(onClick = {
+                    CoreRepository.deletePlaylist(target.id)
+                    if (selectedPlaylist?.id == target.id) {
+                        selectedPlaylist = null
+                    }
+                    deleteTarget = null
+                }) { Text("删除", color = RoseFav) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
             }
         )
     }
