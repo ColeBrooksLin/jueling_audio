@@ -522,7 +522,16 @@ impl JuelingCore {
     pub fn play_dir_track(&self, dir_name: String, tracks: Vec<QueueTrack>, start_index: u32) {
         let cmd = {
             let mut st = self.state.lock().unwrap();
-            let c = st.scheduler.load_queue(dir_name, false, tracks, start_index).cloned();
+            let is_takeover = st.snapshot.browser.is_search_mode;
+            let queue_name = if is_takeover {
+                "搜索结果".to_string()
+            } else {
+                dir_name
+            };
+            let c = st
+                .scheduler
+                .load_queue(queue_name, is_takeover, tracks, start_index)
+                .cloned();
             st.snapshot.queue = st.scheduler.state().clone();
             let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
             if let Some(ref t) = c {
