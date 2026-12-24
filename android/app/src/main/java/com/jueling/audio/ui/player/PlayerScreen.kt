@@ -1,0 +1,220 @@
+package com.jueling.audio.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jueling.audio.bridge.CoreRepository
+import com.jueling.audio.ui.components.AddToPlaylistSheet
+import com.jueling.audio.ui.theme.*
+import uniffi.jueling_core.AppSnapshot
+import uniffi.jueling_core.PlayMode
+import uniffi.jueling_core.QueueTrack
+
+@Composable
+fun PlayerScreen(
+    snapshot: AppSnapshot,
+    onOpenQueue: () -> Unit
+) {
+    val player = snapshot.player
+    var showLyrics by remember { mutableStateOf(false) }
+    var showAddSheet by remember { mutableStateOf(false) }
+
+    val currentQueueTrack = QueueTrack(
+        title = player.trackTitle.ifEmpty { "未在播放" },
+        sourceName = player.sourceLabel.ifEmpty { player.dirName },
+        fmtLabel = player.audioSpec.formatName,
+        disk = player.disk,
+        idx = player.idx,
+        dirPath = player.dirName
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Cover <-> Lyrics Stage
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clickable { showLyrics = !showLyrics }
+        ) {
+            Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                if (showLyrics) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(player.trackTitle.ifEmpty { "暂无曲目" }, color = AmberGold, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("LRC 歌词同步视图（点击切回封面）", color = TextMuted, fontSize = 12.sp)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(160.dp)
+                            .clip(CircleShape)
+                            .background(BgObsidian)
+                            .align(Alignment.Center),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Album, contentDescription = null, tint = AmberGold, modifier = Modifier.size(72.dp))
+                    }
+                    if (player.dirName.isNotEmpty()) {
+                        Surface(
+                            color = BgObsidian.copy(alpha = 0.75f),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.align(Alignment.TopStart)
+                        ) {
+                            Text(
+                                "目录: ${player.dirName}",
+                                color = AmberGold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = { CoreRepository.toggleCoverFace() },
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    ) {
+                        Text("正反面", color = TextMuted, fontSize = 11.sp)
+                    }
+                }
+                Text(
+                    if (showLyrics) "封面" else "词",
+                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Track Title + Spec + Favorite
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    player.trackTitle.ifEmpty { "等待连接数播..." },
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val spec = player.audioSpec
+                val specText = if (spec.sampleRateHz > 0u) {
+                    "${spec.formatName} · ${spec.bitsPerSample} bit · ${spec.sampleRateHz} Hz"
+                } else {
+                    "未获取到音频规格"
+                }
+                Text(specText, color = AmberGold, fontSize = 12.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { CoreRepository.toggleQuickFavorite(currentQueueTrack) }) {
+                    Icon(
+                        if (player.isCurrentFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "收藏",
+                        tint = if (player.isCurrentFav) RoseFav else TextMuted
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showAddSheet = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text("+ 歌单", fontSize = 11.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // SeekBar
+        val dur = player.durationSec.toFloat().coerceAtLeast(1f)
+        var draggingPos by remember(player.positionSec) { mutableFloatStateOf(player.positionSec.toFloat()) }
+        Slider(
+            value = draggingPos.coerceIn(0f, dur),
+            onValueChange = { draggingPos = it },
+            onValueChangeFinished = { CoreRepository.seek(draggingPos.toUInt()) },
+            valueRange = 0f..dur
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatSec(player.positionSec), color = TextMuted, fontSize = 11.sp)
+            Text(formatSec(player.durationSec), color = TextMuted, fontSize = 11.sp)
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Transport Row
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { CoreRepository.cyclePlayMode() }) {
+                val icon = when (player.playMode) {
+                    PlayMode.LIST_LOOP -> Icons.Default.Repeat
+                    PlayMode.SHUFFLE -> Icons.Default.Shuffle
+                    PlayMode.SINGLE_LOOP -> Icons.Default.RepeatOne
+                }
+                Icon(icon, contentDescription = "循环模式", tint = TextMuted)
+            }
+            IconButton(onClick = { CoreRepository.prevTrack() }) {
+                Icon(Icons.Default.SkipPrevious, contentDescription = "上一曲", tint = TextPrimary, modifier = Modifier.size(32.dp))
+            }
+            IconButton(
+                onClick = { CoreRepository.togglePlay() },
+                modifier = Modifier.size(60.dp).clip(CircleShape).background(AmberGold)
+            ) {
+                Icon(
+                    if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = "播放/暂停",
+                    tint = BgObsidian,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            IconButton(onClick = { CoreRepository.nextTrack() }) {
+                Icon(Icons.Default.SkipNext, contentDescription = "下一曲", tint = TextPrimary, modifier = Modifier.size(32.dp))
+            }
+            IconButton(onClick = onOpenQueue) {
+                Icon(Icons.Default.QueueMusic, contentDescription = "当前队列", tint = TextPrimary)
+            }
+        }
+    }
+
+    if (showAddSheet) {
+        AddToPlaylistSheet(
+            track = currentQueueTrack,
+            playlists = snapshot.playlists,
+            onDismiss = { showAddSheet = false }
+        )
+    }
+}
+
+private fun formatSec(sec: UInt): String {
+    val s = sec.toInt()
+    return "%02d:%02d".format(s / 60, s % 60)
+}
