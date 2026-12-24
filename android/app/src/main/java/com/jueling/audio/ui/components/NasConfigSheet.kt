@@ -18,16 +18,31 @@ import com.jueling.audio.ui.theme.*
 @Composable
 fun NasConfigSheet(onDismiss: () -> Unit) {
     val saved = remember { CoreRepository.loadLatestNasProfile() }
-    var ip by remember { mutableStateOf(saved?.ip ?: "192.168.1.10") }
-    var user by remember { mutableStateOf(saved?.username ?: "jialong") }
-    var pass by remember { mutableStateOf(saved?.password ?: "1234") }
+    var ip by remember { mutableStateOf(saved?.ip ?: "192.168.5.220") }
+    var user by remember { mutableStateOf(saved?.username ?: "admin") }
+    var pass by remember { mutableStateOf(saved?.password ?: "") }
+    var manualShare by remember { mutableStateOf("") }
+    var isScanning by remember { mutableStateOf(false) }
+    var scanHint by remember { mutableStateOf<String?>(null) }
     var discoveredShares by remember { mutableStateOf(saved?.lastShares ?: emptyList()) }
     val selected = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(Unit) {
         CoreRepository.nasShares.collect { (_, shares) ->
+            isScanning = false
+            scanHint = null
             discoveredShares = shares
             shares.forEach { if (!selected.containsKey(it)) selected[it] = true }
+        }
+    }
+
+    LaunchedEffect(isScanning) {
+        if (isScanning) {
+            kotlinx.coroutines.delay(5000)
+            if (isScanning) {
+                isScanning = false
+                scanHint = "未收到设备端 :NASV: 返回。可在下方手动填写共享卷名（如 data）；若仍无法挂载，请确认 NAS 已开启 SMBv1 且密码不含 # / ^ 等特殊字符。"
+            }
         }
     }
 
@@ -65,12 +80,29 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                 )
             }
             OutlinedButton(
-                onClick = { CoreRepository.scanNasShares(ip, user, pass) },
+                onClick = {
+                    isScanning = true
+                    scanHint = null
+                    CoreRepository.scanNasShares(ip, user, pass)
+                },
+                enabled = !isScanning,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("扫描共享卷 (:NASV:)")
+                Text(if (isScanning) "正在扫描共享卷..." else "扫描共享卷 (:NASV:)")
             }
+
+            scanHint?.let { hint ->
+                Text(hint, fontSize = 11.sp, color = AmberGold)
+            }
+
+            OutlinedTextField(
+                value = manualShare,
+                onValueChange = { manualShare = it },
+                label = { Text("手动输入共享卷名（可选，如 data）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (discoveredShares.isNotEmpty()) {
                 Text("选择要挂载的共享卷：", fontSize = 12.sp, color = TextMuted)
@@ -92,9 +124,17 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
 
             Button(
                 onClick = {
-                    val chosen = discoveredShares.filter { selected[it] == true }
-                    CoreRepository.mountNasShares(ip, user, pass, chosen)
-                    onDismiss()
+                    val chosen = discoveredShares.filter { selected[it] == true }.toMutableList()
+                    val m = manualShare.trim().trimStart('\\', '/')
+                    if (m.isNotEmpty() && !chosen.contains(m)) {
+                        chosen.add(m)
+                    }
+                    if (chosen.isNotEmpty()) {
+                        CoreRepository.mountNasShares(ip, user, pass, chosen)
+                        onDismiss()
+                    } else {
+                        scanHint = "请先扫描并勾选共享卷，或手动输入共享卷名"
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
