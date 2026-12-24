@@ -1,5 +1,7 @@
 package com.jueling.audio.ui.player
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,15 +71,27 @@ fun PlayerScreen(
                         Text("LRC 歌词同步视图（点击切回封面）", color = TextMuted, fontSize = 12.sp)
                     }
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(160.dp)
-                            .clip(CircleShape)
-                            .background(BgObsidian)
-                            .align(Alignment.Center),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Album, contentDescription = null, tint = AmberGold, modifier = Modifier.size(72.dp))
+                    val coverBitmap = remember(player.coverFilePath) {
+                        player.coverFilePath?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() }
+                    }
+                    if (coverBitmap != null) {
+                        Image(
+                            bitmap = coverBitmap,
+                            contentDescription = "专辑封面",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(160.dp)
+                                .clip(CircleShape)
+                                .background(BgObsidian)
+                                .align(Alignment.Center),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Album, contentDescription = null, tint = AmberGold, modifier = Modifier.size(72.dp))
+                        }
                     }
                     if (player.dirName.isNotEmpty()) {
                         Surface(

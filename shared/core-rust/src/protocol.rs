@@ -4,10 +4,16 @@ use encoding_rs::GBK;
 pub const UDP_DISCOVERY_PORT: u16 = 19505;
 pub const TCP_CONTROL_PORT: u16 = 32505;
 
-/// Decode bytes preferring UTF-8 and falling back to GBK for legacy firmware.
+/// Decode bytes preferring UTF-8 (tolerating 1-2 trailing UDP checksum bytes) and falling back to GBK.
 pub fn decode_text_lossy(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
         Ok(s) => s.trim_end_matches(['\r', '\n', '\0']).to_string(),
+        Err(e) if e.valid_up_to() >= bytes.len().saturating_sub(2) => {
+            std::str::from_utf8(&bytes[..e.valid_up_to()])
+                .unwrap_or("")
+                .trim_end_matches(['\r', '\n', '\0'])
+                .to_string()
+        }
         Err(_) => {
             let (cow, _, _) = GBK.decode(bytes);
             cow.trim_end_matches(['\r', '\n', '\0']).to_string()
@@ -257,11 +263,25 @@ pub fn parse_inbound_line(raw: &str) -> Option<InboundFrame> {
         ":LDIR:" => {
             let disk = substr_chars(line, 6, 9)?.trim().parse::<i32>().ok()?;
             let dir_idx = substr_chars(line, 9, 15)?.trim().parse::<i32>().ok()?;
-            let raw_path = substr_from(line, 15);
-            let path = if raw_path.trim().is_empty() || raw_path.trim() == "/" {
+            let mut rest = substr_from(line, 15);
+            // Skip repeating 6-char parent index chunks (e.g. "000004000000" or "-00001") before path text
+            while rest.chars().count() >= 6 {
+                let chunk: String = rest.chars().take(6).collect();
+                if chunk.trim().parse::<i32>().is_ok() && !chunk.chars().any(|c| c.is_alphabetic()) {
+                    let after: String = rest.chars().skip(6).collect();
+                    if after.trim().is_empty() {
+                        rest = after;
+                        break;
+                    }
+                    rest = after;
+                } else {
+                    break;
+                }
+            }
+            let path = if rest.trim().is_empty() || rest.trim() == "/" {
                 "根目录".to_string()
             } else {
-                raw_path.trim().to_string()
+                rest.trim().to_string()
             };
             InboundFrame::Ldir(LdirFrame { disk, dir_idx, path })
         }
@@ -311,7 +331,11 @@ pub fn parse_inbound_line(raw: &str) -> Option<InboundFrame> {
             let mut parts = tail.splitn(3, "^^");
             let music_name = parts.next().unwrap_or("").trim().to_string();
             let dir_name = parts.next().unwrap_or("").trim().to_string();
-            let fmt_name = parts.next().unwrap_or("").trim().to_string();
+            let fmt_name = parts
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c: char| c.is_whitespace() || c.is_control() || c == '/' || c == '\u{FFFD}')
+                .to_string();
 
             InboundFrame::Info(InfoFrame {
                 model: model.trim().to_string(),

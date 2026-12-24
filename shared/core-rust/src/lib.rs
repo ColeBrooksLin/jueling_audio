@@ -156,6 +156,7 @@ impl JuelingCore {
                                 drop(st);
                                 cb_ev.on_snapshot(snap);
                                 cb_ev.on_toast("连接数播成功".to_string());
+                                let _ = cmd_tx_ev.try_send(cmd_pdir(0, 0));
                             }
                             ControlEvent::Disconnected(ip) => {
                                 let mut st = state_ev.lock().unwrap();
@@ -211,7 +212,13 @@ impl JuelingCore {
     }
 
     pub fn open_dir(&self, disk: i32, idx: i32) {
-        self.send_raw(cmd_ldir(disk, idx));
+        if disk == 998 {
+            self.send_raw(cmd_dlna('6'));
+        } else if disk == 999 {
+            self.send_raw(cmd_dlna('5'));
+        } else {
+            self.send_raw(cmd_ldir(disk, idx));
+        }
     }
 
     pub fn go_parent_or_refresh(&self) {
@@ -531,8 +538,8 @@ fn handle_frame(
             cb.on_snapshot(snap);
         }
         InboundFrame::List(item) => {
-            let is_dir = matches!(item.item_type, 'D' | 'C' | 'O' | '0' | '1' | 'n' | '2');
-            let is_fav = storage.is_favorite(&item.name).unwrap_or(false);
+            let is_dir = matches!(item.item_type, 'D' | 'C' | 'O' | '0' | '1' | 'n' | '2' | '5' | '6');
+            let is_fav = !is_dir && storage.is_favorite(&item.name).unwrap_or(false);
             let mut st = state.lock().unwrap();
             st.snapshot.browser.items.push(MediaItem {
                 disk: item.disk,

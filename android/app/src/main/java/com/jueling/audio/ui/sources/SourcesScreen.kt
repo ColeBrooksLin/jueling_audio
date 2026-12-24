@@ -55,12 +55,23 @@ fun SourcesScreen(snapshot: AppSnapshot) {
         // Current Path & Actions
         Surface(color = CardDark, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { CoreRepository.refreshSources() }) {
-                    Text("全部源 / 刷新", color = AmberGold, fontSize = 12.sp)
+                if (snapshot.browser.currentDisk >= 0) {
+                    TextButton(
+                        onClick = { CoreRepository.goParentOrRefresh() },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("← 返回", color = AmberGold, fontSize = 12.sp)
+                    }
+                }
+                TextButton(
+                    onClick = { CoreRepository.refreshSources() },
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text("全部源", color = AmberGold, fontSize = 12.sp)
                 }
                 Text(
                     snapshot.browser.currentPathLabel.ifEmpty { "设备根目录" },
@@ -68,10 +79,13 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                 )
-                TextButton(onClick = { showNasSheet = true }) {
-                    Text("+ 管理 NAS", color = AmberGold, fontSize = 12.sp)
+                TextButton(
+                    onClick = { showNasSheet = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text("+ NAS", color = AmberGold, fontSize = 12.sp)
                 }
             }
         }

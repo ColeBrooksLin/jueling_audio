@@ -21,7 +21,9 @@ pub fn spawn_discovery(tx: mpsc::Sender<DiscoveryEvent>) -> tokio::task::JoinHan
             match sock.recv_from(&mut buf).await {
                 Ok((len, peer)) => {
                     let ip = peer.ip().to_string();
-                    let payload = decode_text_lossy(&buf[..len]);
+                    // UDP 19505 packets end with a 1-byte checksum; strip it before UTF-8/GBK decoding.
+                    let slice = if len > 1 { &buf[..len - 1] } else { &buf[..len] };
+                    let payload = decode_text_lossy(slice);
                     if tx.send(DiscoveryEvent { ip, payload }).await.is_err() {
                         break;
                     }
