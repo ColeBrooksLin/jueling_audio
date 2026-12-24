@@ -28,6 +28,7 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
     var scanHint by remember { mutableStateOf<String?>(null) }
     var discoveredShares by remember { mutableStateOf(saved?.lastShares ?: emptyList()) }
     val selected = remember { mutableStateMapOf<String, Boolean>() }
+    val subpaths = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(Unit) {
         CoreRepository.nasShares.collect { (_, shares) ->
@@ -108,26 +109,39 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
                 }
 
                 if (discoveredShares.isNotEmpty()) {
-                    Text("勾选要挂载的共享卷：", fontSize = 12.sp, color = TextMuted)
+                    Text("勾选要挂载的共享卷（支持填写子目录如 music）：", fontSize = 12.sp, color = TextMuted)
                     discoveredShares.forEach { share ->
                         val checked = selected[share] ?: false
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selected[share] = !checked }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(share, color = TextPrimary, fontSize = 13.sp)
-                            Checkbox(checked = checked, onCheckedChange = { selected[share] = it })
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selected[share] = !checked }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(share, color = TextPrimary, fontSize = 13.sp)
+                                Checkbox(checked = checked, onCheckedChange = { selected[share] = it })
+                            }
+                            if (checked) {
+                                OutlinedTextField(
+                                    value = subpaths[share] ?: "",
+                                    onValueChange = { subpaths[share] = it },
+                                    label = { Text("子目录（可选，如 music）") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, bottom = 6.dp)
+                                )
+                            }
                         }
                     }
                 } else {
                     OutlinedTextField(
                         value = manualShare,
                         onValueChange = { manualShare = it },
-                        label = { Text("手动输入共享卷名（可选，如 data）") },
+                        label = { Text("手动输入共享路径（如 data 或 data/music）") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -136,7 +150,10 @@ fun NasConfigSheet(onDismiss: () -> Unit) {
 
             Button(
                 onClick = {
-                    val chosen = discoveredShares.filter { selected[it] == true }.toMutableList()
+                    val chosen = discoveredShares.filter { selected[it] == true }.map { share ->
+                        val sub = (subpaths[share] ?: "").trim().trim('/', '\\')
+                        if (sub.isNotEmpty()) "$share/$sub" else share
+                    }.toMutableList()
                     val m = manualShare.trim().trimStart('\\', '/')
                     if (m.isNotEmpty() && !chosen.contains(m)) {
                         chosen.add(m)

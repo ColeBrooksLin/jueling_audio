@@ -20,6 +20,7 @@ import com.jueling.audio.ui.components.AddToPlaylistSheet
 import com.jueling.audio.ui.components.NasConfigSheet
 import com.jueling.audio.ui.theme.*
 import uniffi.jueling_core.AppSnapshot
+import uniffi.jueling_core.MediaItem
 import uniffi.jueling_core.QueueTrack
 
 @Composable
@@ -27,6 +28,7 @@ fun SourcesScreen(snapshot: AppSnapshot) {
     var searchText by remember { mutableStateOf("") }
     var showNasSheet by remember { mutableStateOf(false) }
     var favTarget by remember { mutableStateOf<QueueTrack?>(null) }
+    var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
     var rootSegment by remember { mutableStateOf(0) } // 0 = 设备目录, 1 = NAS
 
     val isAtRoot = snapshot.browser.currentDisk < 0 && !snapshot.browser.isSearchMode
@@ -244,6 +246,12 @@ fun SourcesScreen(snapshot: AppSnapshot) {
                                         Text(item.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                         Text("SMB 网络存储", color = TextMuted, fontSize = 11.sp)
                                     }
+                                    IconButton(
+                                        onClick = { deleteTarget = item },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "移除共享", tint = TextMuted, modifier = Modifier.size(18.dp))
+                                    }
                                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
                                 }
                             }
@@ -354,5 +362,25 @@ fun SourcesScreen(snapshot: AppSnapshot) {
     }
     favTarget?.let { t ->
         AddToPlaylistSheet(track = t, playlists = snapshot.playlists, onDismiss = { favTarget = null })
+    }
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("移除 NAS 共享") },
+            text = { Text("确定从数播媒体源移除「${target.title}」吗？（仅取消挂载，不会删除 NAS 上的文件）") },
+            confirmButton = {
+                TextButton(onClick = {
+                    CoreRepository.deleteSource(target.disk)
+                    deleteTarget = null
+                }) {
+                    Text("移除", color = RoseFav)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }

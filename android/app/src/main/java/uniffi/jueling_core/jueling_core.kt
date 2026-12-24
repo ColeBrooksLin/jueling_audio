@@ -827,6 +827,10 @@ internal open class UniffiVTableCallbackInterfaceCoreCallback(
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -867,6 +871,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_delete_playlist(`ptr`: Pointer,`playlistId`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_delete_source(`ptr`: Pointer,`disk`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_emit_snapshot(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_get_playlist_tracks(`ptr`: Pointer,`playlistId`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -896,6 +902,8 @@ internal interface UniffiLib : Library {
     fun uniffi_jueling_core_fn_method_juelingcore_remove_queue_index(`ptr`: Pointer,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_remove_track_from_playlist(`ptr`: Pointer,`playlistId`: Long,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_jueling_core_fn_method_juelingcore_rescan_source(`ptr`: Pointer,`disk`: Int,`itemType`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_jueling_core_fn_method_juelingcore_scan_nas_shares(`ptr`: Pointer,`ip`: RustBuffer.ByValue,`user`: RustBuffer.ByValue,`pass`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1057,6 +1065,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_delete_playlist(
     ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_delete_source(
+    ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_emit_snapshot(
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_get_playlist_tracks(
@@ -1086,6 +1096,8 @@ internal interface UniffiLib : Library {
     fun uniffi_jueling_core_checksum_method_juelingcore_remove_queue_index(
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_remove_track_from_playlist(
+    ): Short
+    fun uniffi_jueling_core_checksum_method_juelingcore_rescan_source(
     ): Short
     fun uniffi_jueling_core_checksum_method_juelingcore_scan_nas_shares(
     ): Short
@@ -1165,6 +1177,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_delete_playlist() != 62216.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_delete_source() != 11901.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_emit_snapshot() != 28637.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1208,6 +1223,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_remove_track_from_playlist() != 32007.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_jueling_core_checksum_method_juelingcore_rescan_source() != 9214.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_jueling_core_checksum_method_juelingcore_scan_nas_shares() != 60994.toShort()) {
@@ -1667,6 +1685,8 @@ public interface JuelingCoreInterface {
     
     fun `deletePlaylist`(`playlistId`: kotlin.Long)
     
+    fun `deleteSource`(`disk`: kotlin.Int)
+    
     fun `emitSnapshot`()
     
     fun `getPlaylistTracks`(`playlistId`: kotlin.Long): List<QueueTrack>
@@ -1696,6 +1716,8 @@ public interface JuelingCoreInterface {
     fun `removeQueueIndex`(`index`: kotlin.UInt)
     
     fun `removeTrackFromPlaylist`(`playlistId`: kotlin.Long, `index`: kotlin.UInt)
+    
+    fun `rescanSource`(`disk`: kotlin.Int, `itemType`: kotlin.String)
     
     fun `scanNasShares`(`ip`: kotlin.String, `user`: kotlin.String, `pass`: kotlin.String)
     
@@ -1899,6 +1921,17 @@ open class JuelingCore: Disposable, AutoCloseable, JuelingCoreInterface {
     
     
 
+    override fun `deleteSource`(`disk`: kotlin.Int)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_delete_source(
+        it, FfiConverterInt.lower(`disk`),_status)
+}
+    }
+    
+    
+
     override fun `emitSnapshot`()
         = 
     callWithPointer {
@@ -2061,6 +2094,17 @@ open class JuelingCore: Disposable, AutoCloseable, JuelingCoreInterface {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_remove_track_from_playlist(
         it, FfiConverterLong.lower(`playlistId`),FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    
+    
+
+    override fun `rescanSource`(`disk`: kotlin.Int, `itemType`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_jueling_core_fn_method_juelingcore_rescan_source(
+        it, FfiConverterInt.lower(`disk`),FfiConverterString.lower(`itemType`),_status)
 }
     }
     

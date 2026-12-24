@@ -211,6 +211,19 @@ impl JuelingCore {
         self.send_raw(cmd_pdir(0, 0));
     }
 
+    pub fn delete_source(&self, disk: i32) {
+        self.send_raw(cmd_dele(disk));
+        self.send_raw(cmd_pdir(0, 0));
+        self.callback.on_toast("已从数播移除该媒体源".to_string());
+    }
+
+    pub fn rescan_source(&self, disk: i32, item_type: String) {
+        if let Some(ch) = item_type.chars().next() {
+            self.send_raw(cmd_scan(disk, ch));
+            self.callback.on_toast("已发送重新扫描指令".to_string());
+        }
+    }
+
     pub fn open_dir(&self, disk: i32, idx: i32) {
         if disk == 998 {
             self.send_raw(cmd_dlna('6'));

@@ -114,6 +114,8 @@ object CoreRepository {
 
     fun connectDevice(ip: String) = core?.connectDevice(ip)
     fun refreshSources() = core?.refreshSources()
+    fun deleteSource(disk: Int) = core?.deleteSource(disk)
+    fun rescanSource(disk: Int, itemType: String) = core?.rescanSource(disk, itemType)
     fun openDir(disk: Int, idx: Int) = core?.openDir(disk, idx)
     fun goParentOrRefresh() = core?.goParentOrRefresh()
     fun search(keyword: String) = core?.search(keyword)
