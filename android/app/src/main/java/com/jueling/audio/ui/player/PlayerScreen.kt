@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -86,13 +89,30 @@ fun PlayerScreen(
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(160.dp)
-                                .clip(CircleShape)
-                                .background(BgObsidian)
-                                .align(Alignment.Center),
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF78350F).copy(alpha = 0.65f), Color(0xFF242124), Color(0xFF13161E))
+                                    )
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Album, contentDescription = null, tint = AmberGold, modifier = Modifier.size(72.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(136.dp)
+                                    .clip(CircleShape)
+                                    .border(4.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(AmberGold.copy(alpha = 0.9f))
+                                )
+                            }
                         }
                     }
                     Column(
@@ -165,20 +185,31 @@ fun PlayerScreen(
                 }
                 Text(specText, color = AmberGold, fontSize = 12.sp)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { CoreRepository.toggleQuickFavorite(currentQueueTrack) }) {
-                    Icon(
-                        if (player.isCurrentFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "收藏",
-                        tint = if (player.isCurrentFav) RoseFav else TextMuted
-                    )
-                }
-                OutlinedButton(
-                    onClick = { showAddSheet = true },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(20.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = CardDark,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier.size(38.dp).clickable { CoreRepository.toggleQuickFavorite(currentQueueTrack) }
                 ) {
-                    Text("+ 歌单", fontSize = 11.sp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (player.isCurrentFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "收藏",
+                            tint = if (player.isCurrentFav) RoseFav else TextMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = CardDark,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier.height(38.dp).clickable { showAddSheet = true }
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text("+ 歌单", fontSize = 12.sp, color = TextPrimary)
+                    }
                 }
             }
         }

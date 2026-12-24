@@ -1,10 +1,12 @@
 package com.jueling.audio.ui.playlists
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,6 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,10 +69,13 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                 }
             }
             Surface(
-                color = CardDark,
+                color = Color.Transparent,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, CardBorder),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.32f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(AmberGold.copy(alpha = 0.18f), CardDark)))
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -137,16 +145,98 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val favPlaylist = snapshot.playlists.firstOrNull { it.isSystemFav } ?: snapshot.playlists.firstOrNull()
+    val customPlaylists = snapshot.playlists.filter { it.id != favPlaylist?.id }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("我的歌单", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            TextButton(onClick = { showCreateDialog = true }) {
-                Text("+ 新建歌单", color = AmberGold)
+            Text("我的歌单", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Surface(
+                color = AmberGold.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.3f)),
+                modifier = Modifier.clickable { showCreateDialog = true }
+            ) {
+                Text(
+                    "+ 新建歌单",
+                    color = AmberGold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(snapshot.playlists) { _, pl ->
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            favPlaylist?.let { fav ->
+                item {
+                    Surface(
+                        color = Color.Transparent,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, RoseFav.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.horizontalGradient(listOf(RoseFav.copy(alpha = 0.2f), CardDark, CardDark)))
+                            .clickable { selectedPlaylist = fav }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(RoseFav.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Favorite, contentDescription = null, tint = RoseFav, modifier = Modifier.size(22.dp))
+                                }
+                                Column {
+                                    Text(fav.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${fav.trackCount} 首收藏曲目 · 跨源混排", color = TextMuted, fontSize = 11.sp)
+                                }
+                            }
+                            Surface(
+                                color = if (fav.trackCount > 0u) RoseFav else Color(0xFF272B36),
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.clickable(enabled = fav.trackCount > 0u) {
+                                    CoreRepository.playPlaylist(fav.id, 0u)
+                                }
+                            ) {
+                                Text(
+                                    "▶ 播放",
+                                    color = if (fav.trackCount > 0u) Color.White else TextMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (customPlaylists.isNotEmpty()) {
+                item {
+                    Text(
+                        "自建歌单 (${customPlaylists.size})",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+
+            itemsIndexed(customPlaylists) { _, pl ->
                 Surface(
                     color = CardDark,
                     shape = RoundedCornerShape(14.dp),
@@ -154,27 +244,44 @@ fun PlaylistsScreen(snapshot: AppSnapshot) {
                     modifier = Modifier.fillMaxWidth().clickable { selectedPlaylist = pl }
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(
-                                if (pl.isSystemFav) Icons.Default.Favorite else Icons.Default.QueueMusic,
-                                contentDescription = null,
-                                tint = if (pl.isSystemFav) RoseFav else AmberGold
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(AmberGold.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.QueueMusic, contentDescription = null, tint = AmberGold, modifier = Modifier.size(20.dp))
+                            }
                             Column {
                                 Text(pl.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text("${pl.trackCount} 首曲目", color = TextMuted, fontSize = 11.sp)
                             }
                         }
-                        FilledTonalButton(
-                            onClick = { CoreRepository.playPlaylist(pl.id, 0u) },
-                            enabled = pl.trackCount > 0u,
-                            shape = RoundedCornerShape(10.dp)
+                        Surface(
+                            color = Color(0xFF232734),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, CardBorder),
+                            modifier = Modifier.clickable(enabled = pl.trackCount > 0u) {
+                                CoreRepository.playPlaylist(pl.id, 0u)
+                            }
                         ) {
-                            Text("▶ 播放", fontSize = 12.sp)
+                            Text(
+                                "▶ 播放",
+                                color = if (pl.trackCount > 0u) AmberGold else TextMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }
