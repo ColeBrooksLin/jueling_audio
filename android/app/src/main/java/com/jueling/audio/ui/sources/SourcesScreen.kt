@@ -30,8 +30,22 @@ fun SourcesScreen(snapshot: AppSnapshot) {
     var favTarget by remember { mutableStateOf<QueueTrack?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
     var rootSegment by remember { mutableStateOf(0) } // 0 = 设备目录, 1 = NAS
+    val pendingNas by CoreRepository.pendingNasTargets.collectAsState()
 
     val isAtRoot = snapshot.browser.currentDisk < 0 && !snapshot.browser.isSearchMode
+
+    LaunchedEffect(pendingNas) {
+        if (pendingNas.isNotEmpty()) {
+            rootSegment = 1
+            repeat(10) {
+                kotlinx.coroutines.delay(3000)
+                if (CoreRepository.pendingNasTargets.value.isEmpty()) return@LaunchedEffect
+                if (snapshot.browser.currentDisk < 0) {
+                    CoreRepository.refreshSources()
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -216,6 +230,46 @@ fun SourcesScreen(snapshot: AppSnapshot) {
             } else {
                 // NAS 分区: 已挂载共享卷 + "+ 添加 / 管理 NAS"
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (pendingNas.isNotEmpty()) {
+                        item {
+                            Surface(
+                                color = AmberGold.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = AmberGold
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "正在挂载并扫描：${pendingNas.joinToString(", ")}",
+                                            color = AmberGold,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "首次扫描视目录大小需数秒至数分钟，App 每 3 秒自动刷新，请勿重复添加。",
+                                            color = TextMuted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { CoreRepository.clearPendingNasTargets() },
+                                        contentPadding = PaddingValues(horizontal = 6.dp)
+                                    ) {
+                                        Text("收起", color = TextMuted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (nasItems.isEmpty()) {
                         item {
                             Surface(color = CardDark, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {

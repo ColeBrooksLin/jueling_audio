@@ -87,6 +87,9 @@ object CoreRepository {
     private val _nasShares = MutableSharedFlow<Pair<String, List<String>>>(extraBufferCapacity = 8)
     val nasShares: SharedFlow<Pair<String, List<String>>> = _nasShares.asSharedFlow()
 
+    private val _pendingNasTargets = MutableStateFlow<List<String>>(emptyList())
+    val pendingNasTargets: StateFlow<List<String>> = _pendingNasTargets.asStateFlow()
+
     fun init(context: Context) {
         if (core != null) return
         val dataDir = context.filesDir.absolutePath
@@ -97,6 +100,17 @@ object CoreRepository {
             callback = object : CoreCallback {
                 override fun onSnapshot(snapshot: AppSnapshot) {
                     _snapshot.value = snapshot
+                    val pending = _pendingNasTargets.value
+                    if (pending.isNotEmpty() && snapshot.browser.currentDisk < 0) {
+                        val remaining = pending.filter { target ->
+                            snapshot.browser.items.none { item ->
+                                item.title.equals(target, ignoreCase = true)
+                            }
+                        }
+                        if (remaining.size != pending.size) {
+                            _pendingNasTargets.value = remaining
+                        }
+                    }
                 }
 
                 override fun onToast(message: String) {
@@ -121,8 +135,13 @@ object CoreRepository {
     fun goParentOrRefresh() = core?.goParentOrRefresh()
     fun search(keyword: String) = core?.search(keyword)
     fun scanNasShares(ip: String, user: String, pass: String) = core?.scanNasShares(ip, user, pass)
-    fun mountNasShares(ip: String, user: String, pass: String, shares: List<String>) =
+    fun mountNasShares(ip: String, user: String, pass: String, shares: List<String>) {
+        _pendingNasTargets.value = shares.map { "//${ip.trim()}/$it" }
         core?.mountNasShares(ip, user, pass, shares)
+    }
+    fun clearPendingNasTargets() {
+        _pendingNasTargets.value = emptyList()
+    }
     fun loadLatestNasProfile(): NasProfile? = core?.loadLatestNasProfile()
 
     fun createPlaylist(name: String): Long? = core?.createPlaylist(name)
