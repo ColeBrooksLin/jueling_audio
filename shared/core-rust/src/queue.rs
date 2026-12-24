@@ -82,6 +82,14 @@ impl QueueScheduler {
         self.state.current_index = 0;
         self.state.is_from_playlist = false;
         self.state.queue_source_name.clear();
+        self.switch_guard_until = None;
+        self.seen_expected_playing = false;
+    }
+
+    pub fn release_takeover(&mut self) {
+        self.state.is_from_playlist = false;
+        self.switch_guard_until = None;
+        self.seen_expected_playing = false;
     }
 
     /// Replace tracks when the underlying playlist is modified, preserving current track highlight if possible.
@@ -206,7 +214,7 @@ impl QueueScheduler {
         duration_sec: u32,
         is_playing: bool,
     ) -> Option<&QueueTrack> {
-        if !self.state.is_from_playlist || self.state.tracks.is_empty() {
+        if disk == 998 || disk == 999 || !self.state.is_from_playlist || self.state.tracks.is_empty() {
             self.last_position_sec = pos_sec;
             return None;
         }

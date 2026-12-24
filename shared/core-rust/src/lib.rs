@@ -296,10 +296,22 @@ impl JuelingCore {
     }
 
     pub fn open_dir(&self, disk: i32, idx: i32) {
-        if disk == 998 {
-            self.send_raw(cmd_dlna('6'));
-        } else if disk == 999 {
-            self.send_raw(cmd_dlna('5'));
+        if disk == 998 || disk == 999 {
+            {
+                let mut st = self.state.lock().unwrap();
+                st.scheduler.release_takeover();
+                st.pending_play = None;
+                st.snapshot.queue = st.scheduler.state().clone();
+                let _ = self.storage.save_queue_snapshot(&st.snapshot.queue);
+            }
+            if disk == 998 {
+                self.send_raw(cmd_dlna('6'));
+                self.callback.on_toast("已开启 AirPlay 接收（已暂停歌单接管）".to_string());
+            } else {
+                self.send_raw(cmd_dlna('5'));
+                self.callback.on_toast("已开启 DLNA 接收（已暂停歌单接管）".to_string());
+            }
+            self.emit_snapshot();
         } else {
             {
                 let mut st = self.state.lock().unwrap();
