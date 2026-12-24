@@ -46,11 +46,11 @@ jueling_audio/
                 ├── MainActivity.kt
                 ├── bridge/        # CoreRepository (封装 JuelingCore + StateFlow)
                 ├── service/       # PlaybackKeepAliveService (MediaSessionService)
-                └── ui/
-                    ├── theme/     # Hi-Fi Dark 主题色板（#0F1115 + #F59E0B）
-                    ├── components/# MiniPlayer, QueueBottomSheet, NasSheet, AddToPlaylistSheet
-                    ├── sources/   # SourcesScreen (本机源 + NAS + 目录浏览)
-                    ├── playlists/ # PlaylistsScreen (歌单列表 + 歌单详情)
+                ├── ui/
+                    ├── theme/     # Hi-Fi Dark 主题色板（#0D0F14 + #161922 + #F59E0B）
+                    ├── components/# HiFiComponents, CompactInputs, QueueBottomSheet, NasConfigSheet, AddToPlaylistSheet
+                    ├── sources/   # SourcesScreen (设备目录 + NAS + 搜索 + 索引)
+                    ├── playlists/ # PlaylistsScreen (歌单列表 + 歌单详情 + 校验/删除)
                     ├── player/    # PlayerScreen (封面/歌词切换 + 播控)
                     └── settings/  # SettingsScreen (6 大区块)
 ```
@@ -203,6 +203,7 @@ pub struct AppSnapshot {
     pub browser: BrowserState,
     pub playlists: Vec<PlaylistSummary>,
     pub queue: PlayQueueState,
+    pub invalid_track_keys: Vec<String>,
 }
 ```
 
@@ -223,21 +224,23 @@ pub trait CoreCallback: Send + Sync {
   - `connect_device(ip: String)`
 - **媒体源与浏览**：
   - `refresh_sources()`（发 `CMD_PDIR0000`）
+  - `rebuild_track_index()`（触发后台静默全量路径索引重建）
   - `open_dir(disk: i32, idx: i32)`（发 `CMD_LDIR`）
   - `go_parent_or_refresh()`（发 `CMD_PDIR`）
-  - `search(keyword: String)`（发 `CMD_SRCH`）
-  - `rescan_item(disk: i32, item_type: String)` / `delete_item(disk: i32)` / `reconnect_dlna()`
+  - `search(keyword: String)`（空串自动恢复根目录，非空发 `CMD_SRCH`）
+  - `rescan_source(disk: i32, item_type: String)` / `delete_source(disk: i32)` / `reconnect_dlna()`
   - `scan_nas_shares(ip: String, user: String, pass: String)`（发 `CMD_NASV`）
   - `mount_nas_shares(ip: String, user: String, pass: String, shares: Vec<String>)`（发 `CMD_NASS`）
 - **歌单与队列**：
   - `create_playlist(name: String) -> Result<i64, CoreError>`
   - `delete_playlist(playlist_id: i64)`
   - `get_playlist_tracks(playlist_id: i64) -> Vec<QueueTrack>`
+  - `validate_playlist(playlist_id: i64)` / `clear_invalid_tracks(playlist_id: i64)`
   - `toggle_quick_favorite(track: QueueTrack)`（切换「我喜欢的音乐」）
   - `add_track_to_playlist(playlist_id: i64, track: QueueTrack)`
   - `remove_track_from_playlist(playlist_id: i64, index: u32)`
   - `play_playlist(playlist_id: i64, start_index: u32)`
-  - `play_dir_track(dir_name: String, tracks: Vec<QueueTrack>, start_index: u32)`
+  - `play_dir_track(dir_name: String, tracks: Vec<QueueTrack>, start_index: u32)`（搜索模式下自动设为 `takeover = true`、`搜索结果` 队列）
   - `play_queue_index(index: u32)` / `remove_queue_index(index: u32)` / `clear_queue()` / `save_queue_as_playlist(name: String)`
 - **播控与硬件设置**：
   - `toggle_play()`, `next_track()`, `prev_track()`, `toggle_mute()`, `seek(sec: u32)`, `cycle_play_mode()`
@@ -258,7 +261,7 @@ pub trait CoreCallback: Send + Sync {
 
 ### 3.2 歌单连播自动切歌调度器 (`queue.rs`)
 由于数播硬件本身不保存歌单，App 处于 `is_from_playlist == true` 时由 `QueueScheduler` 负责在曲目结束时下发下一首 `CMD_PONE`：
-- **防连跳锁 (`switch_guard_until`)**：每次下发 `CMD_PONE` 后，设置 `1500ms` 保护窗口；窗口期内忽略 `:info:` 中的旧曲目 `disk/idx` 差异，避免上一首歌的残留 `:info:` 帧误触发再次切歌。
+- **防连跳与首帧确认锁 (`switch_guard_until` + `seen_expected_playing`)**：每次下发 `CMD_PONE` 后，设置 `1500ms` 保护窗口并记录 `PendingPlay`；仅当收到目标 `(disk, idx)` 且处于播放态之后才将 `seen_expected_playing` 置为 `true`，防止硬件尚未切歌前的残留 `:info:` 帧触发重复切歌或死循环。
 - **切歌触发条件**（满足任一且不在保护窗口内）：
   1. `duration_sec > 0` 且上一帧 `position_sec >= duration_sec.saturating_sub(2)`，且当前帧出现 `position_sec <= 1` 或 `!is_playing`（自然播完）；
   2. 硬件自主切到了非预期曲目（`(info.disk, info.idx) != (expected.disk, expected.idx)` 且已过保护窗口）。
@@ -266,9 +269,16 @@ pub trait CoreCallback: Send + Sync {
   - `ListLoop`：`(current_index + 1) % len`
   - `Shuffle`：随机选取非当前索引
   - `SingleLoop`：重新下发当前曲目（或开启硬件单曲循环）
-- **重扫编号失效兜底**：若发送 `CMD_PONE` 后硬件未响应预期曲目，按 `QueueTrack.title` 与 `source_name` 在当前已加载目录或发起一次 `CMD_SRCH` 进行名称匹配，更新 SQLite 中的 `(disk, idx)` 后重试一次。
+- **非播放态校验与重扫兜底**：支持通过 `validate_playlist` 发起非播放态 `CMD_SRCH` 批量核验路径是否有效（将失效项写入 `invalid_track_keys`）；若发送 `CMD_PONE` 后硬件仍未切到目标曲目，按 `QueueTrack.title` 与 `source_name` 尝试匹配恢复并更新 SQLite 中的 `(disk, idx)`。
 
-### 3.3 短连接缩略图并发池 (`transport/image.rs`)
+### 3.3 后台静默全库路径索引 (`IndexCrawlJob`)
+- **无卡顿建库**：在客户端处于空闲根目录时静默遍历各存储盘符（`CMD_LDIR`，跳过 `998/999` 流媒体服务），扫描过程中**不逐条触发 `on_snapshot`**，全部收集完成后单事务写入 SQLite `track_index` 表。
+- **触发策略**：
+  1. 每次 App 启动首次进入空闲根目录（`!startup_index_done`）执行一次刷新；
+  2. 运行期间每 300 秒检查一次 `CMD_PDIR0000` 首层签名（`index_root_sig`），若首层存储源无变化且索引非空则跳过；
+  3. 用户可通过媒体源页「索引」按钮（`rebuild_track_index()`）随时手动强制重建。
+
+### 3.4 短连接缩略图并发池 (`transport/image.rs`)
 - 全局 `tokio::sync::Semaphore::new(3)` 限制同时连向 `ip:32505` 的 `CMD_ISML` 短连接不超过 **3 路**，单次连接/读超时 `2000ms`。
 - 请求前先查 `cache_dir/covers/thumb_{disk}_{idx}.img`，命中则直接返回路径；未命中再入队拉取并写入磁盘，定期按文件修改时间执行 `100 MB` LRU 淘汰。
 
@@ -325,10 +335,22 @@ CREATE TABLE IF NOT EXISTS app_prefs (
     value TEXT NOT NULL
 );
 -- 约定 key:
--- 'last_device_ip'      -> "192.168.1.88"
+-- 'last_device_ip'      -> "192.168.5.102"
 -- 'play_mode'           -> "ListLoop" | "Shuffle" | "SingleLoop"
 -- 'auto_lyrics'         -> "1" | "0"
 -- 'active_queue_json'   -> PlayQueueState 的 JSON 快照（重启恢复队列）
+-- 'index_root_sig'      -> 首层存储源签名（用于 300s 周期增量判定）
+
+-- 5. 全库完整路径索引表
+CREATE TABLE IF NOT EXISTS track_index (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    disk      INTEGER NOT NULL,
+    idx       INTEGER NOT NULL,
+    title     TEXT NOT NULL,
+    full_path TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_track_index_disk_idx ON track_index(disk, idx);
+CREATE INDEX IF NOT EXISTS idx_track_index_title ON track_index(title);
 ```
 
 ---
@@ -349,9 +371,7 @@ CREATE TABLE IF NOT EXISTS app_prefs (
 
 ## 6. 物理机验证与开发里程碑
 
-1. **Milestone 1（Rust 内核 + 物理机冒烟）**：实现 `protocol`、`discovery`、`control` 与 `examples/hw_smoke.rs`，连接物理机验证：
-   - 确认 `:LIST:` / `:LDIR:` / `:info:` 中文编码（UTF-8 vs GBK）；
-   - 验证 `CMD_ISML` 并发拉图与 `CMD_IMAG` 正反面封面；
-   - 验证 `:info:` 自然播完到下一首的 `:info:` 时序，校准 `switch_guard_until`。
-2. **Milestone 2（本地持久化与队列调度）**：补全 `storage.rs`（SQLite 4 张表）与 `queue.rs`，通过 `cargo test` 覆盖歌单 CRUD、防连跳锁与重扫兜底匹配。
-3. **Milestone 3（Android Compose 客户端）**：用 `cargo-ndk` 编译 `.so`，接入 `PlaybackKeepAliveService` 与 4-Tab UI，在真机上完成全流程联调。
+1. **Milestone 1（Rust 内核 + 物理机冒烟，已完成）**：实现 `protocol`、`discovery`、`control` 与 `examples/hw_smoke.rs`，连接物理机（`192.168.5.102`）完成编码、封面与切歌时序校准。
+2. **Milestone 2（本地持久化与队列调度，已完成）**：完成 `storage.rs`（SQLite 5 张表含 `track_index`）与 `queue.rs`，`cargo test` 7 项单元测试全量通过。
+3. **Milestone 3（Android Compose 客户端，已完成并真机验证）**：通过 `cargo-ndk` 编译 `arm64-v8a` / `armeabi-v7a` / `x86_64` 动态库，完成 `PlaybackKeepAliveService`、NAS SMB 挂载（`//192.168.5.220/data/music`）、全库路径索引、搜索队列接管与统一 Hi-Fi 组件库。
+4. **Milestone 4（iOS SwiftUI 客户端，待开发）**：在 macOS + Xcode 环境交叉编译 `aarch64-apple-ios` 静态库并打包 `JuelingCore.xcframework`，配置 `NSLocalNetworkUsageDescription` 权限与前后台重连后实现 SwiftUI 4-Tab 视图。

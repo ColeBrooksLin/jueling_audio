@@ -1,10 +1,20 @@
-# 爵聆数播 (`jueling_audio-V1.0.3.apk`) 逆向结构与协议文档
+# 爵聆数播 (`jueling_audio`) 项目与文档总览
 
-本文档基于对 [jueling_audio-V1.0.3.apk](../jueling_audio-V1.0.3.apk) 的只读静态分析（解析 `AndroidManifest.xml`、`resources.arsc`、`res/layout/*.xml` 及 `classes.dex` Dalvik 字节码）整理而成。
+本项目为爵聆数播（如 `J15A`）跨端现代客户端工程，采用 **Rust 共享内核 (`shared/core-rust`) + 原生 UI 客户端（`android/` Jetpack Compose 已上线实测，预留 `ios/` SwiftUI 与 HarmonyOS 绑定）** 架构，协议基准来自对原版 [jueling_audio-V1.0.3.apk](../jueling_audio-V1.0.3.apk) 的只读静态分析与真机联调验证。
 
 ---
 
-## 1. APK 基本信息
+## 1. 当前工程状态
+
+| 模块 | 状态 | 说明 |
+| :--- | :--- | :--- |
+| **共享内核 (`shared/core-rust`)** | 已完成 | UDP `19505` 发现、TCP `32505` 长连接与心跳重连、GBK/UTF-8 适配、`:BMPF:`/`:JPGF:` 封面缓存、SQLite 歌单/队列/全库路径索引 (`track_index`)、双模式队列调度 (`queue.rs`)、UniFFI 导出 |
+| **Android 客户端 (`android/`)** | 已完成并真机验证 | Jetpack Compose 暗夜 Hi-Fi UI、4-Tab 导航、悬浮可收起/拖拽迷你播放条、Media3 前台保活服务、NAS SMB 挂载管理、歌单校验与删除、全局搜索队列接管 |
+| **iOS 客户端 (`ios/`)** | 待开发 | 需 macOS + Xcode，通过 `uniffi-bindgen` 生成 Swift 绑定并打包 `JuelingCore.xcframework` 复用 Rust 内核 |
+
+---
+
+## 2. 原版 APK (`jueling_audio-V1.0.3.apk`) 基准信息
 
 | 属性 | 值 |
 | :--- | :--- |
