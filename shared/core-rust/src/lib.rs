@@ -802,35 +802,12 @@ fn handle_frame(
             st.snapshot.settings.dsd_filter_index = (info.dsd_filter as u8).saturating_sub(b'0').min(1);
 
             let is_playing_now = st.snapshot.player.is_playing;
-            let mut pending_toast: Option<String> = None;
             if let Some(pending) = st.pending_play.as_ref() {
                 if (info.disk == pending.disk && info.idx == pending.idx)
                     || (!st.snapshot.player.track_title.is_empty() && st.snapshot.player.track_title == pending.title)
+                    || pending.sent_at.elapsed() >= Duration::from_secs(10)
                 {
                     st.pending_play = None;
-                } else if pending.sent_at.elapsed() >= Duration::from_millis(2500) {
-                    let pending = st.pending_play.take().unwrap();
-                    let total = st.scheduler.state().tracks.len() as u32;
-                    let can_skip = st.scheduler.state().is_from_playlist && total > 1 && pending.auto_skip_attempts + 1 < total;
-                    if can_skip {
-                        if let Some(next) = st.scheduler.advance_next_manual().cloned() {
-                            st.snapshot.queue = st.scheduler.state().clone();
-                            let _ = storage.save_queue_snapshot(&st.snapshot.queue);
-                            st.pending_play = Some(PendingPlay {
-                                disk: next.disk,
-                                idx: next.idx,
-                                title: next.title.clone(),
-                                sent_at: Instant::now(),
-                                auto_skip_attempts: pending.auto_skip_attempts + 1,
-                            });
-                            let _ = cmd_tx.try_send(cmd_pone(next.disk, next.idx));
-                        }
-                        pending_toast = Some(format!("路径已失效，已跳过：《{}》", pending.title));
-                    } else if st.scheduler.state().is_from_playlist {
-                        pending_toast = Some("歌单内曲目路径已失效，请重新从媒体源添加".to_string());
-                    } else {
-                        pending_toast = Some(format!("路径已失效，硬件未切换：《{}》", pending.title));
-                    }
                 }
             }
             if st.scheduler.sync_from_info(info.disk, info.idx) {
@@ -856,9 +833,6 @@ fn handle_frame(
             }
             let snap = st.snapshot.clone();
             drop(st);
-            if let Some(msg) = pending_toast {
-                cb.on_toast(msg);
-            }
             cb.on_snapshot(snap);
         }
         _ => {}
@@ -870,7 +844,14 @@ fn search_keyword_for_title(title: &str) -> String {
         Some(pos) if pos > 0 => &title[..pos],
         _ => title,
     };
-    base.trim().chars().take(24).collect()
+    // J15A CMD_SRCH works reliably on single clean tokens without spaces/punctuation
+    let best_token = base
+        .split(|c: char| c.is_whitespace() || matches!(c, '-' | '_' | '(' | ')' | '（' | '）' | '[' | ']' | '&' | '\'' | '+'))
+        .map(|s| s.trim())
+        .filter(|s| s.chars().count() >= 2)
+        .max_by_key(|s| s.chars().count())
+        .unwrap_or(base.trim());
+    best_token.chars().take(16).collect()
 }
 
 fn match_search_result(track: &QueueTrack, matches: &[(i32, i32, String)]) -> Option<(i32, i32)> {
@@ -890,14 +871,25 @@ fn match_search_result(track: &QueueTrack, matches: &[(i32, i32, String)]) -> Op
     if candidates.is_empty() {
         return None;
     }
+    // 1. Exact original (disk, idx)
     if let Some((d, i, _)) = candidates.iter().find(|(d, i, _)| *d == track.disk && *i == track.idx) {
         return Some((*d, *i));
     }
-    let clean_src = track.source_name.trim_start_matches('/');
-    if !clean_src.is_empty() {
-        if let Some((d, i, _)) = candidates.iter().find(|(_, _, s)| s.contains(clean_src)) {
+    // 2. Same original disk (even if idx shifted)
+    if let Some((d, i, _)) = candidates.iter().find(|(d, _, _)| *d == track.disk) {
+        return Some((*d, *i));
+    }
+    // 3. Match source type: NAS vs local
+    let is_nas_track = track.source_name.contains("192.168.")
+        || track.source_name.starts_with("//")
+        || track.dir_path.contains("192.168.")
+        || track.dir_path.starts_with("//");
+    if is_nas_track {
+        if let Some((d, i, _)) = candidates.iter().find(|(_, _, s)| s.contains("192.168.")) {
             return Some((*d, *i));
         }
+    } else if let Some((d, i, _)) = candidates.iter().find(|(_, _, s)| !s.contains("192.168.")) {
+        return Some((*d, *i));
     }
     Some((candidates[0].0, candidates[0].1))
 }
