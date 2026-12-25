@@ -1,5 +1,5 @@
 ARG BASE_REGISTRY=docker.io/library
-FROM ${BASE_REGISTRY}/rust:1.83-bookworm AS builder
+FROM ${BASE_REGISTRY}/rust:1-bookworm AS builder
 WORKDIR /app
 
 COPY shared/core-rust ./shared/core-rust
