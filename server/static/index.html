@@ -97,6 +97,7 @@
     padding: 7px 12px; border-radius: var(--radius-sm);
     background: var(--card-2); border: 1px solid var(--border);
     font-size: 12px; font-weight: 500; transition: 0.15s;
+    white-space: nowrap; flex-shrink: 0;
   }
   .btn:hover { border-color: var(--amber); color: var(--amber); }
   .btn-amber { background: var(--amber); color: #09090B; border-color: var(--amber); font-weight: 600; }
@@ -109,12 +110,13 @@
     background: var(--bg); border: 1px solid var(--border);
     color: var(--text); outline: none; font-size: 13px;
   }
+  .row > .input { flex: 1; min-width: 0; width: auto; }
   .input:focus { border-color: var(--amber); }
   .seg {
     display: inline-flex; background: var(--bg); border: 1px solid var(--border);
-    border-radius: var(--radius-sm); padding: 2px;
+    border-radius: var(--radius-sm); padding: 2px; flex-shrink: 0;
   }
-  .seg button { padding: 6px 14px; border-radius: 8px; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .seg button { padding: 6px 14px; border-radius: 8px; font-size: 12px; color: var(--muted); font-weight: 500; white-space: nowrap; }
   .seg button.active { background: var(--amber); color: #09090B; font-weight: 600; }
   .list-item {
     display: flex; align-items: center; gap: 10px;
