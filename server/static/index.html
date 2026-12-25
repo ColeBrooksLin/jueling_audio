@@ -249,6 +249,10 @@ const S = {
   seeking: false,
   seekVal: 0,
   localPos: 0,
+  _keySources: '',
+  _keyPlaylists: '',
+  _keySettings: '',
+  _keyQueue: '',
 };
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -321,7 +325,7 @@ function switchTab(t) {
   document.getElementById('tab-' + t).classList.add('active');
   document.querySelectorAll('.nav button').forEach(el => el.classList.remove('active'));
   document.getElementById('nav-' + t).classList.add('active');
-  renderAll();
+  renderAll(true);
 }
 
 function renderConn() {
@@ -778,8 +782,10 @@ function openModal(html) {
 }
 function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
 
-function openQueueModal() {
+function openQueueModal(preserveScroll = false) {
   const q = S.snap?.queue || { tracks: [], current_index: 0, play_mode: 'ListLoop' };
+  const prevScroll = preserveScroll ? (document.getElementById('queueListScroll')?.scrollTop || 0) : 0;
+  S._keyQueue = JSON.stringify(q);
   const tracks = q.tracks || [];
   const modeMap = { ListLoop: '列表循环', Shuffle: '随机播放', SingleLoop: '单曲循环' };
   openModal(`
@@ -791,7 +797,7 @@ function openQueueModal() {
         <button class="btn" onclick="closeModal()">✕</button>
       </div>
     </div>
-    <div style="max-height:58vh;overflow-y:auto;">
+    <div id="queueListScroll" style="max-height:58vh;overflow-y:auto;">
       ${tracks.length ? tracks.map((t, i) => `
         <div class="list-item ${i===q.current_index?'active':''}" onclick="apiAction('play_queue_index',{index:${i}})">
           <div class="thumb">${i===q.current_index?'▶':i+1}</div>
@@ -799,6 +805,10 @@ function openQueueModal() {
           <button class="btn btn-icon btn-danger" onclick="event.stopPropagation();apiAction('remove_queue_index',{index:${i}})">✕</button>
         </div>`).join('') : '<div class="muted" style="text-align:center;padding:24px;">队列为空</div>'}
     </div>`);
+  if (preserveScroll) {
+    const ql = document.getElementById('queueListScroll');
+    if (ql) ql.scrollTop = prevScroll;
+  }
 }
 
 async function openNasModal() {
@@ -879,15 +889,24 @@ function openCurrentAddModal() {
   showPlaylistPicker(pid => apiAction('add_tracks_to_playlist', { playlist_id: pid, tracks: [track] }));
 }
 
-function renderAll() {
+function renderAll(force = false) {
   renderConn();
-  if (S.tab === 'sources') renderSources();
-  else if (S.tab === 'playlists') renderPlaylists();
-  else if (S.tab === 'player') renderPlayer();
-  else if (S.tab === 'settings') renderSettings();
+  if (S.tab === 'sources') {
+    const k = JSON.stringify(S.snap?.browser);
+    if (force || k !== S._keySources) { S._keySources = k; renderSources(); }
+  } else if (S.tab === 'playlists') {
+    const k = JSON.stringify([S.snap?.playlists, S.snap?.invalid_track_keys]);
+    if (force || k !== S._keyPlaylists) { S._keyPlaylists = k; renderPlaylists(); }
+  } else if (S.tab === 'player') {
+    if (force || !S.seeking) renderPlayer();
+  } else if (S.tab === 'settings') {
+    const k = JSON.stringify([S.snap?.settings, S.snap?.devices, S.snap?.player?.volume, S.snap?.player?.is_muted]);
+    if (force || k !== S._keySettings) { S._keySettings = k; renderSettings(); }
+  }
   renderMiniPlayer();
   if (document.getElementById('modalBg').classList.contains('open') && document.getElementById('modalBox').innerHTML.includes('当前播放 (')) {
-    openQueueModal();
+    const qk = JSON.stringify(S.snap?.queue);
+    if (qk !== S._keyQueue) openQueueModal(true);
   }
 }
 
