@@ -887,6 +887,12 @@ impl JuelingCore {
     }
 }
 
+impl JuelingCore {
+    pub fn current_snapshot(&self) -> AppSnapshot {
+        self.state.lock().unwrap().snapshot.clone()
+    }
+}
+
 fn handle_frame(
     state: &Arc<Mutex<InnerState>>,
     storage: &Arc<Storage>,

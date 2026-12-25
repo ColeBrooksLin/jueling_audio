@@ -1,0 +1,17 @@
+services:
+  jueling-web:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    container_name: jueling-audio-web
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - JUELING_PORT=8080
+      - JUELING_DATA_DIR=/data
+      - JUELING_CACHE_DIR=/cache
+      # 可选：若不使用 host 网络或希望启动直连指定数播 IP，取消下方注释
+      # - JUELING_DEVICE_IP=192.168.5.102
+    volumes:
+      - ./data:/data
+      - ./cache:/cache

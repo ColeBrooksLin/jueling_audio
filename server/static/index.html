@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>爵聆数播 · Jueling Audio Web</title>
+<style>
+  :root {
+    --bg: #0D0F14;
+    --bg-elev: #11141B;
+    --card: #161922;
+    --card-2: #1D212A;
+    --border: #252B39;
+    --amber: #F59E0B;
+    --amber-dim: rgba(245, 158, 11, 0.16);
+    --text: #F3F4F6;
+    --muted: #8E96A4;
+    --rose: #FB7185;
+    --emerald: #34D399;
+    --danger: #EF4444;
+    --radius: 14px;
+    --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font-family: inherit; color: inherit; }
+  button { cursor: pointer; border: none; background: none; }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-width: 960px;
+    margin: 0 auto;
+    background: var(--bg-elev);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    position: relative;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: 0.4px; }
+  .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .conn-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 12px; color: var(--muted);
+  }
+  .conn-pill.ok { color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); }
+  .conn-pill.busy { color: var(--amber); border-color: rgba(245, 158, 11, 0.35); }
+  .conn-pill.err { color: var(--rose); border-color: rgba(251, 113, 133, 0.35); }
+  .main { flex: 1; overflow-y: auto; padding: 14px 16px 92px; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 12px; border-radius: var(--radius-sm);
+    background: var(--card-2); border: 1px solid var(--border);
+    font-size: 12px; font-weight: 500; transition: 0.15s;
+  }
+  .btn:hover { border-color: var(--amber); color: var(--amber); }
+  .btn-amber { background: var(--amber); color: #09090B; border-color: var(--amber); font-weight: 600; }
+  .btn-amber:hover { opacity: 0.9; color: #09090B; }
+  .btn-danger { color: var(--rose); border-color: rgba(251, 113, 133, 0.35); }
+  .btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: 15px; }
+  .input {
+    width: 100%; height: 36px; padding: 0 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); outline: none; font-size: 13px;
+  }
+  .input:focus { border-color: var(--amber); }
+  .seg {
+    display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 2px;
+  }
+  .seg button { padding: 6px 14px; border-radius: 8px; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .seg button.active { background: var(--amber); color: #09090B; font-weight: 600; }
+  .list-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 12px;
+    background: var(--card); border: 1px solid var(--border);
+    margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s;
+  }
+  .list-item:hover { border-color: #3A4256; }
+  .list-item.active { border-color: var(--amber); background: rgba(245, 158, 11, 0.08); }
+  .thumb {
+    width: 42px; height: 42px; border-radius: 9px;
+    background: var(--card-2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; overflow: hidden; font-size: 18px; color: var(--amber);
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 6px;
+    font-size: 11px; background: var(--amber-dim); color: var(--amber); font-weight: 600;
+  }
+  .badge-err { background: rgba(239, 68, 68, 0.16); color: var(--rose); }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 520px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .mini-player {
+    position: absolute; left: 12px; right: 12px; bottom: 64px;
+    background: rgba(22, 25, 34, 0.96); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 12px; display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); z-index: 20;
+  }
+  .mini-player.playing { border-color: rgba(245, 158, 11, 0.5); }
+  .nav {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 56px;
+    background: var(--bg); border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(4, 1fr); z-index: 30;
+  }
+  .nav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 11px; color: var(--muted);
+  }
+  .nav button.active { color: var(--amber); font-weight: 600; }
+  .nav button span.ico { font-size: 17px; line-height: 1; }
+  .cover-box {
+    width: min(260px, 68vw); height: min(260px, 68vw);
+    margin: 14px auto; border-radius: 18px;
+    background: radial-gradient(circle at 30% 30%, #2a241c, #13161e);
+    border: 1px solid var(--border); overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+  .cover-box img { width: 100%; height: 100%; object-fit: cover; }
+  .range { width: 100%; accent-color: var(--amber); cursor: pointer; }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 460px; max-height: 82vh; overflow-y: auto;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+  }
+  .toast {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    background: #1F2430; border: 1px solid var(--amber); color: var(--text);
+    padding: 8px 16px; border-radius: 999px; font-size: 12px; z-index: 80;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  .switch {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px; font-size: 12px;
+    background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .switch.on { background: var(--amber-dim); border-color: var(--amber); color: var(--amber); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span><span>爵聆数播</span></div>
+    <button id="connPill" class="conn-pill" onclick="switchTab('settings')">未连接</button>
+  </header>
+
+  <main class="main">
+    <!-- Tab 1: Sources -->
+    <section id="tab-sources" class="tab-pane active">
+      <div class="row" style="margin-bottom:10px;">
+        <input id="searchInput" class="input" placeholder="搜索曲目 / 专辑 / 歌手..." onkeydown="if(event.key==='Enter')doSearch()" />
+        <button id="searchClearBtn" class="btn" style="display:none;" onclick="clearSearch()">✕</button>
+        <button class="btn btn-amber" onclick="doSearch()">搜索</button>
+      </div>
+      <div id="sourcesBar" class="between" style="margin-bottom:12px;"></div>
+      <div id="multiSelectBar" class="card between" style="display:none; padding:10px 12px;">
+        <span id="multiCount" style="font-size:12px;">已选 0 首</span>
+        <div class="row">
+          <button class="btn" onclick="batchFav()">♥ 收藏</button>
+          <button class="btn btn-amber" onclick="openBatchAddModal()">+ 歌单</button>
+          <button class="btn" onclick="toggleMultiSelect(false)">取消</button>
+        </div>
+      </div>
+      <div id="sourcesBody"></div>
+    </section>
+
+    <!-- Tab 2: Playlists -->
+    <section id="tab-playlists" class="tab-pane">
+      <div id="playlistsBody"></div>
+    </section>
+
+    <!-- Tab 3: Player -->
+    <section id="tab-player" class="tab-pane">
+      <div id="playerBody"></div>
+    </section>
+
+    <!-- Tab 4: Settings -->
+    <section id="tab-settings" class="tab-pane">
+      <div id="settingsBody"></div>
+    </section>
+  </main>
+
+  <div id="miniPlayer" class="mini-player" style="display:none;"></div>
+
+  <nav class="nav">
+    <button id="nav-sources" class="active" onclick="switchTab('sources')"><span class="ico">♫</span><span>媒体源</span></button>
+    <button id="nav-playlists" onclick="switchTab('playlists')"><span class="ico">♥</span><span>歌单</span></button>
+    <button id="nav-player" onclick="switchTab('player')"><span class="ico">◎</span><span>播放</span></button>
+    <button id="nav-settings" onclick="switchTab('settings')"><span class="ico">⚙</span><span>设置</span></button>
+  </nav>
+</div>
+
+<div id="modalBg" class="modal-bg" onclick="if(event.target===this)closeModal()">
+  <div id="modalBox" class="modal"></div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+const S = {
+  snap: null,
+  tab: 'sources',
+  rootSeg: 0, // 0: 设备目录, 1: NAS
+  multiSelect: false,
+  selectedIdx: new Set(),
+  openPlaylistId: null,
+  playlistTracks: [],
+  nasShares: [],
+  seeking: false,
+  seekVal: 0,
+  localPos: 0,
+};
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtTime = (sec) => {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+};
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+async function apiAction(action, payload = {}) {
+  try {
+    const res = await fetch('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ...payload })
+    });
+    return await res.json();
+  } catch (e) {
+    showToast('请求失败: ' + e.message);
+    return null;
+  }
+}
+
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'snapshot') {
+        S.snap = msg.data;
+        if (!S.seeking) S.localPos = S.snap.player?.position_sec || 0;
+        renderAll();
+      } else if (msg.type === 'toast') {
+        showToast(msg.message);
+      } else if (msg.type === 'nas_shares') {
+        S.nasShares = msg.shares || [];
+        renderNasSharesInModal(msg.ip);
+      }
+    } catch (_) {}
+  };
+  ws.onclose = () => setTimeout(connectWs, 2000);
+}
+
+setInterval(() => {
+  if (S.snap?.player?.is_playing && !S.seeking) {
+    const dur = S.snap.player.duration_sec || 0;
+    if (dur === 0 || S.localPos < dur) {
+      S.localPos += 1;
+      const pEl = document.getElementById('playerPosText');
+      const rEl = document.getElementById('playerRange');
+      if (pEl) pEl.textContent = fmtTime(S.localPos);
+      if (rEl && dur > 0) rEl.value = S.localPos;
+    }
+  }
+}, 1000);
+
+function switchTab(t) {
+  S.tab = t;
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + t).classList.add('active');
+  document.querySelectorAll('.nav button').forEach(el => el.classList.remove('active'));
+  document.getElementById('nav-' + t).classList.add('active');
+  renderAll();
+}
+
+function renderConn() {
+  const pill = document.getElementById('connPill');
+  const c = S.snap?.connection;
+  pill.className = 'conn-pill';
+  if (!c || c === 'Disconnected') {
+    pill.textContent = '未连接 · 点击设置';
+  } else if (c.Connecting) {
+    pill.classList.add('busy');
+    pill.textContent = '连接中 ' + c.Connecting.ip;
+  } else if (c.Connected) {
+    pill.classList.add('ok');
+    pill.textContent = '● ' + c.Connected.ip;
+  } else if (c.Error) {
+    pill.classList.add('err');
+    pill.textContent = '连接失败 ' + c.Error.ip;
+  }
+}
+
+function itemToQueueTrack(item) {
+  const b = S.snap?.browser || {};
+  return {
+    title: item.title,
+    source_name: b.current_source_name || '',
+    fmt_label: item.subtitle || '',
+    disk: item.disk,
+    idx: item.idx,
+    dir_path: b.current_path_label || ''
+  };
+}
+
+function renderSources() {
+  const b = S.snap?.browser;
+  const bar = document.getElementById('sourcesBar');
+  const body = document.getElementById('sourcesBody');
+  const msBar = document.getElementById('multiSelectBar');
+  if (!b) { body.innerHTML = '<div class="card muted">等待数据...</div>'; return; }
+
+  const isRoot = b.current_disk < 0 && !b.is_search_mode;
+  document.getElementById('searchClearBtn').style.display = (b.is_search_mode || document.getElementById('searchInput').value) ? 'inline-flex' : 'none';
+
+  if (isRoot) {
+    S.multiSelect = false;
+    S.selectedIdx.clear();
+    msBar.style.display = 'none';
+    bar.innerHTML = `
+      <div class="seg">
+        <button class="${S.rootSeg===0?'active':''}" onclick="S.rootSeg=0;renderSources()">设备目录</button>
+        <button class="${S.rootSeg===1?'active':''}" onclick="S.rootSeg=1;renderSources()">NAS</button>
+      </div>
+      <div class="row">
+        <button class="btn" onclick="apiAction('refresh_sources')">↻ 刷新</button>
+        <button class="btn" onclick="apiAction('rebuild_track_index')">索引</button>
+      </div>`;
+
+    const items = b.items || [];
+    const storageItems = items.filter(i => i.disk !== 998 && i.disk !== 999 && i.item_type !== 'n' && !i.title.startsWith('//'));
+    const svcItems = items.filter(i => i.disk === 998 || i.disk === 999);
+    const nasItems = items.filter(i => i.item_type === 'n' || i.title.startsWith('//'));
+
+    if (S.rootSeg === 0) {
+      let html = '';
+      if (storageItems.length) {
+        html += `<div class="muted" style="margin-bottom:8px;">存储目录</div>`;
+        html += storageItems.map(i => `
+          <div class="list-item" onclick="apiAction('open_dir',{disk:${i.disk},idx:${i.idx}})">
+            <div class="thumb">💾</div>
+            <div class="col"><div class="trunc" style="font-weight:600;">${esc(i.title)}</div><div class="muted">本机 / 外接存储</div></div>
+            <button class="btn btn-icon" title="重扫" onclick="event.stopPropagation();apiAction('rescan_source',{disk:${i.disk},item_type:'${esc(i.item_type)}'})">↻</button>
+          </div>`).join('');
+      }
+      if (svcItems.length) {
+        html += `<div class="muted" style="margin:12px 0 8px;">无线投屏 / 流媒体服务</div><div class="grid-2">`;
+        html += svcItems.map(i => `
+          <div class="list-item" style="margin:0;" onclick="apiAction('open_dir',{disk:${i.disk},idx:${i.idx}})">
+            <div class="thumb">${i.disk===998?'📶':'📡'}</div>
+            <div class="col"><div class="trunc" style="font-weight:600;">${esc(i.title)}</div><div class="muted">点击切换模式</div></div>
+          </div>`).join('');
+        html += `</div>`;
+      }
+      if (!storageItems.length && !svcItems.length) {
+        html = `<div class="card muted" style="text-align:center;padding:28px;">暂无可用设备目录，请确认已连接数播或点击刷新</div>`;
+      }
+      body.innerHTML = html;
+    } else {
+      let html = `<div class="between" style="margin-bottom:10px;"><span class="muted">已挂载 NAS 共享</span><button class="btn btn-amber" onclick="openNasModal()">+ 添加 / 管理 NAS</button></div>`;
+      if (nasItems.length) {
+        html += nasItems.map(i => `
+          <div class="list-item" onclick="apiAction('open_dir',{disk:${i.disk},idx:${i.idx}})">
+            <div class="thumb">🖧</div>
+            <div class="col"><div class="trunc" style="font-weight:600;">${esc(i.title)}</div><div class="muted">${esc(i.subtitle || 'SMB 网络共享')}</div></div>
+            <button class="btn btn-icon" title="重扫" onclick="event.stopPropagation();apiAction('rescan_source',{disk:${i.disk},item_type:'${esc(i.item_type)}'})">↻</button>
+            <button class="btn btn-icon btn-danger" title="删除源" onclick="event.stopPropagation();if(confirm('删除挂载源 ${esc(i.title)}?'))apiAction('delete_source',{disk:${i.disk}})">✕</button>
+          </div>`).join('');
+      } else {
+        html += `<div class="card muted" style="text-align:center;padding:28px;">暂无已挂载 NAS，点击右上角添加</div>`;
+      }
+      body.innerHTML = html;
+    }
+    return;
+  }
+
+  // Sub-directory or Search mode
+  const tracks = (b.items || []).filter(i => !i.is_dir);
+  bar.innerHTML = `
+    <div class="row" style="min-width:0;flex:1;">
+      <button class="btn" onclick="apiAction('go_parent')">← 返回</button>
+      <div class="col">
+        <div class="trunc" style="font-weight:600;font-size:13px;">${b.is_search_mode ? '搜索结果' : esc(b.current_source_name || '目录')}</div>
+        <div class="muted trunc">${esc(b.current_path_label || '/')}</div>
+      </div>
+    </div>
+    ${tracks.length ? `<button class="btn ${S.multiSelect?'btn-amber':''}" onclick="toggleMultiSelect()">多选</button>` : ''}`;
+
+  msBar.style.display = S.multiSelect ? 'flex' : 'none';
+  document.getElementById('multiCount').textContent = `已选 ${S.selectedIdx.size} 首`;
+
+  if (b.is_loading) {
+    body.innerHTML = `<div class="card muted" style="text-align:center;padding:28px;">加载中...</div>`;
+    return;
+  }
+  const items = b.items || [];
+  if (!items.length) {
+    body.innerHTML = `<div class="card muted" style="text-align:center;padding:28px;">当前目录为空</div>`;
+    return;
+  }
+
+  body.innerHTML = items.map((item, pos) => {
+    if (item.is_dir) {
+      const thumb = item.thumb_file_path ? `<img src="${esc(item.thumb_file_path)}" />` : '📁';
+      return `
+        <div class="list-item" onclick="apiAction('open_dir',{disk:${item.disk},idx:${item.idx}})">
+          <div class="thumb">${thumb}</div>
+          <div class="col"><div class="trunc" style="font-weight:500;">${esc(item.title)}</div><div class="muted trunc">${esc(item.subtitle || '文件夹')}</div></div>
+          <button class="btn" onclick="event.stopPropagation();openFolderAddModal(${item.disk},${item.idx},'${esc(item.title)}')">+ 歌单</button>
+        </div>`;
+    } else {
+      const tIdx = tracks.indexOf(item);
+      const checked = S.selectedIdx.has(pos);
+      const thumb = item.thumb_file_path ? `<img src="${esc(item.thumb_file_path)}" />` : '♪';
+      return `
+        <div class="list-item ${checked?'active':''}" onclick="onTrackRowClick(${pos},${tIdx})">
+          ${S.multiSelect ? `<input type="checkbox" ${checked?'checked':''} onclick="event.stopPropagation();toggleTrackSel(${pos})" />` : ''}
+          <div class="thumb">${thumb}</div>
+          <div class="col"><div class="trunc" style="font-weight:500;">${esc(item.title)}</div><div class="muted trunc">${esc(item.subtitle || '')}</div></div>
+          ${!S.multiSelect ? `
+            <button class="btn btn-icon" style="color:${item.is_fav?'var(--rose)':'var(--muted)'}" onclick="event.stopPropagation();toggleFavItem(${pos})">${item.is_fav?'♥':'♡'}</button>
+            <button class="btn btn-icon" onclick="event.stopPropagation();openSingleAddModal(${pos})">+</button>
+          ` : ''}
+        </div>`;
+    }
+  }).join('');
+}
+
+function toggleMultiSelect(force) {
+  S.multiSelect = typeof force === 'boolean' ? force : !S.multiSelect;
+  if (!S.multiSelect) S.selectedIdx.clear();
+  renderSources();
+}
+function toggleTrackSel(pos) {
+  if (S.selectedIdx.has(pos)) S.selectedIdx.delete(pos); else S.selectedIdx.add(pos);
+  renderSources();
+}
+function onTrackRowClick(pos, tIdx) {
+  if (S.multiSelect) { toggleTrackSel(pos); return; }
+  const b = S.snap?.browser;
+  const tracks = (b.items || []).filter(i => !i.is_dir).map(itemToQueueTrack);
+  const dirName = b.is_search_mode ? '搜索结果' : (b.current_path_label || b.current_source_name || '目录');
+  apiAction('play_dir_track', { dir_name: dirName, tracks, start_index: Math.max(0, tIdx) });
+}
+function toggleFavItem(pos) {
+  const item = S.snap?.browser?.items?.[pos];
+  if (item) apiAction('toggle_fav', { track: itemToQueueTrack(item) });
+}
+function doSearch() {
+  const kw = document.getElementById('searchInput').value.trim();
+  if (!kw) return;
+  apiAction('search', { keyword: kw });
+}
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  if (S.snap?.browser?.is_search_mode) apiAction('go_parent');
+  else renderSources();
+}
+function batchFav() {
+  const items = S.snap?.browser?.items || [];
+  const tracks = [...S.selectedIdx].map(i => items[i]).filter(Boolean).map(itemToQueueTrack);
+  if (!tracks.length) return;
+  apiAction('add_tracks_to_favorites', { tracks });
+  toggleMultiSelect(false);
+}
+async function openPlaylist(id) {
+  S.openPlaylistId = id;
+  try {
+    const res = await fetch(`/api/playlists/${id}/tracks`);
+    S.playlistTracks = await res.json();
+  } catch { S.playlistTracks = []; }
+  renderPlaylists();
+}
+
+function renderPlaylists() {
+  const body = document.getElementById('playlistsBody');
+  const lists = S.snap?.playlists || [];
+  if (S.openPlaylistId != null) {
+    const pl = lists.find(p => p.id === S.openPlaylistId);
+    if (!pl) { S.openPlaylistId = null; renderPlaylists(); return; }
+    const invKeys = new Set(S.snap?.invalid_track_keys || []);
+    const hasInvalid = S.playlistTracks.some(t => invKeys.has(`${pl.id}|${t.title}|${t.disk}|${t.idx}`));
+    let html = `
+      <div class="between" style="margin-bottom:12px;">
+        <div class="row">
+          <button class="btn" onclick="S.openPlaylistId=null;renderPlaylists()">← 返回</button>
+          <div>
+            <div style="font-weight:700;font-size:15px;">${pl.is_system_fav?'♥ ':''}${esc(pl.name)}</div>
+            <div class="muted">${S.playlistTracks.length} 首曲目</div>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn btn-amber" onclick="apiAction('play_playlist',{playlist_id:${pl.id},start_index:0})">▶ 播放</button>
+          <button class="btn" onclick="apiAction('validate_playlist',{playlist_id:${pl.id}})">校验</button>
+          ${hasInvalid ? `<button class="btn btn-danger" onclick="apiAction('clear_invalid_tracks',{playlist_id:${pl.id}})">清除失效</button>` : ''}
+        </div>
+      </div>`;
+    if (!S.playlistTracks.length) {
+      html += `<div class="card muted" style="text-align:center;padding:28px;">歌单暂无曲目</div>`;
+    } else {
+      html += S.playlistTracks.map((t, idx) => {
+        const isInv = invKeys.has(`${pl.id}|${t.title}|${t.disk}|${t.idx}`);
+        return `
+          <div class="list-item" onclick="apiAction('play_playlist',{playlist_id:${pl.id},start_index:${idx}})">
+            <div class="thumb">${idx+1}</div>
+            <div class="col">
+              <div class="row"><span class="trunc" style="font-weight:500;">${esc(t.title)}</span>${isInv?'<span class="badge badge-err">已失效</span>':''}</div>
+              <div class="muted trunc">${esc(t.source_name || '')} ${t.fmt_label ? '· '+esc(t.fmt_label) : ''}</div>
+            </div>
+            <button class="btn btn-icon btn-danger" onclick="event.stopPropagation();removePlaylistTrack(${pl.id},${idx})">✕</button>
+          </div>`;
+      }).join('');
+    }
+    body.innerHTML = html;
+    return;
+  }
+
+  const fav = lists.find(p => p.is_system_fav);
+  const custom = lists.filter(p => !p.is_system_fav);
+  let html = `
+    <div class="between" style="margin-bottom:12px;">
+      <div style="font-weight:700;font-size:16px;">我的歌单</div>
+      <button class="btn btn-amber" onclick="createPlaylistPrompt()">+ 新建歌单</button>
+    </div>`;
+  if (fav) {
+    html += `
+      <div class="card between" style="cursor:pointer;border-color:rgba(251,113,133,0.35);" onclick="openPlaylist(${fav.id})">
+        <div class="row">
+          <div class="thumb" style="color:var(--rose);font-size:20px;">♥</div>
+          <div><div style="font-weight:600;font-size:15px;">${esc(fav.name)}</div><div class="muted">${fav.track_count} 首曲目</div></div>
+        </div>
+        <button class="btn btn-amber" onclick="event.stopPropagation();apiAction('play_playlist',{playlist_id:${fav.id},start_index:0})">▶ 播放</button>
+      </div>`;
+  }
+  if (custom.length) {
+    html += custom.map(pl => `
+      <div class="list-item" onclick="openPlaylist(${pl.id})">
+        <div class="thumb">♫</div>
+        <div class="col"><div class="trunc" style="font-weight:600;">${esc(pl.name)}</div><div class="muted">${pl.track_count} 首曲目</div></div>
+        <button class="btn" onclick="event.stopPropagation();apiAction('play_playlist',{playlist_id:${pl.id},start_index:0})">▶</button>
+        <button class="btn btn-icon btn-danger" onclick="event.stopPropagation();if(confirm('删除歌单 ${esc(pl.name)}?'))apiAction('delete_playlist',{id:${pl.id}})">✕</button>
+      </div>`).join('');
+  } else {
+    html += `<div class="card muted" style="text-align:center;padding:24px;">暂无自定义歌单</div>`;
+  }
+  body.innerHTML = html;
+}
+
+async function removePlaylistTrack(pid, idx) {
+  await apiAction('remove_track_from_playlist', { playlist_id: pid, index: idx });
+  setTimeout(() => openPlaylist(pid), 200);
+}
+async function createPlaylistPrompt() {
+  const name = prompt('输入新歌单名称：');
+  if (name && name.trim()) await apiAction('create_playlist', { name: name.trim() });
+}
+
+function renderPlayer() {
+  const p = S.snap?.player;
+  const body = document.getElementById('playerBody');
+  if (!p) { body.innerHTML = '<div class="card muted">等待播放器状态...</div>'; return; }
+
+  const specParts = [];
+  if (p.audio_spec?.format_name) specParts.push(p.audio_spec.format_name);
+  if (p.audio_spec?.bits_per_sample) specParts.push(`${p.audio_spec.bits_per_sample} bit`);
+  if (p.audio_spec?.sample_rate_hz) specParts.push(`${(p.audio_spec.sample_rate_hz / 1000).toFixed(1).replace(/\.0$/,'')} kHz`);
+  const specText = specParts.join(' · ') || 'Hi-Res Audio';
+  const modeMap = { ListLoop: '🔁 列表循环', Shuffle: '🔀 随机播放', SingleLoop: '🔂 单曲循环' };
+  const dur = p.duration_sec || 0;
+  const pos = S.seeking ? S.seekVal : S.localPos;
+
+  body.innerHTML = `
+    <div style="text-align:center;padding:6px 0 12px;">
+      <div class="cover-box" onclick="apiAction('toggle_cover_face')" title="点击切换封面正反面">
+        ${p.cover_file_path ? `<img src="${esc(p.cover_file_path)}" />` : `<span style="font-size:64px;color:var(--amber);opacity:0.65;">◎</span>`}
+      </div>
+      <div style="font-size:18px;font-weight:700;margin:8px 0 4px;" class="trunc">${esc(p.track_title || '未播放曲目')}</div>
+      <div class="muted trunc" style="margin-bottom:8px;">${esc(p.dir_name || p.source_label || '爵聆数播')}</div>
+      <span class="badge">${esc(specText)}</span>
+    </div>
+
+    <div class="card">
+      <div class="between" style="margin-bottom:8px;">
+        <span id="playerPosText" class="muted">${fmtTime(pos)}</span>
+        <span class="muted">${fmtTime(dur)}</span>
+      </div>
+      <input id="playerRange" class="range" type="range" min="0" max="${Math.max(1,dur)}" value="${Math.min(pos,Math.max(1,dur))}"
+        oninput="S.seeking=true;S.seekVal=+this.value;document.getElementById('playerPosText').textContent=fmtTime(S.seekVal)"
+        onchange="S.seeking=false;S.localPos=+this.value;apiAction('seek',{sec:+this.value})" />
+
+      <div class="between" style="margin-top:16px;">
+        <button class="btn" onclick="apiAction('cycle_play_mode')">${modeMap[p.play_mode] || '🔁 循环'}</button>
+        <div class="row">
+          <button class="btn btn-icon" style="width:42px;height:42px;" onclick="apiAction('prev_track')">⏮</button>
+          <button class="btn btn-amber btn-icon" style="width:52px;height:52px;font-size:20px;border-radius:50%;" onclick="apiAction('toggle_play')">${p.is_playing?'⏸':'▶'}</button>
+          <button class="btn btn-icon" style="width:42px;height:42px;" onclick="apiAction('next_track')">⏭</button>
+        </div>
+        <button class="btn" onclick="openQueueModal()">☰ 队列</button>
+      </div>
+
+      <div class="between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+        <div class="row">
+          <button class="btn" style="color:${p.is_current_fav?'var(--rose)':'var(--text)'}" onclick="toggleCurrentFav()">${p.is_current_fav?'♥ 已收藏':'♡ 收藏'}</button>
+          <button class="btn" onclick="openCurrentAddModal()">+ 歌单</button>
+        </div>
+        <div class="row" style="width:46%;">
+          <button class="btn btn-icon" onclick="apiAction('toggle_mute')">${p.is_muted?'🔇':'🔊'}</button>
+          <input class="range" type="range" min="0" max="100" value="${p.volume||0}" onchange="apiAction('set_volume',{vol:+this.value})" />
+          <span class="muted" style="width:26px;text-align:right;">${p.volume||0}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function toggleCurrentFav() {
+  const p = S.snap?.player;
+  if (!p || !p.track_title) return;
+  apiAction('toggle_fav', {
+    track: {
+      title: p.track_title,
+      source_name: p.source_label || '',
+      fmt_label: p.audio_spec?.format_name || '',
+      disk: p.disk,
+      idx: p.idx,
+      dir_path: p.dir_name || ''
+    }
+  });
+}
+
+function renderMiniPlayer() {
+  const el = document.getElementById('miniPlayer');
+  const p = S.snap?.player;
+  if (S.tab === 'player' || !p || !p.track_title) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  el.className = 'mini-player' + (p.is_playing ? ' playing' : '');
+  el.innerHTML = `
+    <div class="thumb" style="width:36px;height:36px;cursor:pointer;" onclick="switchTab('player')">
+      ${p.cover_file_path ? `<img src="${esc(p.cover_file_path)}" />` : '♫'}
+    </div>
+    <div class="col" style="cursor:pointer;" onclick="switchTab('player')">
+      <div class="trunc" style="font-weight:600;font-size:13px;">${esc(p.track_title)}</div>
+      <div class="muted trunc">${esc(p.audio_spec?.format_name || p.dir_name || '')}</div>
+    </div>
+    <button class="btn btn-icon" onclick="openQueueModal()">☰</button>
+    <button class="btn btn-amber btn-icon" onclick="apiAction('toggle_play')">${p.is_playing?'⏸':'▶'}</button>
+    <button class="btn btn-icon" onclick="apiAction('next_track')">⏭</button>`;
+}
+function renderSettings() {
+  const body = document.getElementById('settingsBody');
+  const st = S.snap?.settings;
+  const p = S.snap?.player;
+  const devs = S.snap?.devices || [];
+  if (!st || !p) { body.innerHTML = '<div class="card muted">等待设备设置...</div>'; return; }
+
+  const pcmNames = ['模式 0', '模式 1', '模式 2', '模式 3', '模式 4', '模式 5'];
+  const dsdNames = ['模式 0', '模式 1'];
+
+  body.innerHTML = `
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:8px;">数播设备连接 (UDP 19505)</div>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="manualIp" class="input" placeholder="输入数播 IP (如 192.168.5.102)" />
+        <button class="btn btn-amber" onclick="connectManualIp()">连接</button>
+      </div>
+      ${devs.length ? devs.map(d => `
+        <div class="list-item ${d.is_selected?'active':''}" onclick="apiAction('connect_device',{ip:'${esc(d.ip)}'})">
+          <div class="col"><div style="font-weight:600;">${esc(d.ip)}</div><div class="muted">${d.is_selected?'当前已选设备':'点击切换连接'}</div></div>
+          <span class="badge">${d.is_selected?'当前':'发现'}</span>
+        </div>`).join('') : '<div class="muted">暂未发现局域网设备，可手动输入 IP 连接</div>'}
+    </div>
+
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:8px;">设备与版本信息</div>
+      <div class="between" style="margin-bottom:4px;"><span class="muted">设备型号</span><span>${esc(st.device_model || '-')}</span></div>
+      <div class="between" style="margin-bottom:4px;"><span class="muted">核心版本</span><span>${esc(st.core_version || '-')}</span></div>
+      <div class="between"><span class="muted">音频版本</span><span>${esc(st.audio_version || '-')}</span></div>
+    </div>
+
+    <div class="card">
+      <div class="between" style="margin-bottom:8px;"><span style="font-weight:600;">输出音量</span><span class="badge">${p.volume || 0}%</span></div>
+      <div class="row">
+        <button class="btn btn-icon" onclick="apiAction('toggle_mute')">${p.is_muted?'🔇':'🔊'}</button>
+        <input class="range" type="range" min="0" max="100" value="${p.volume||0}" onchange="apiAction('set_volume',{vol:+this.value})" />
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:10px;">DSD 输出与播放特性</div>
+      <div class="seg" style="margin-bottom:12px;">
+        ${['Native','DoP','Pcm'].map(m => `<button class="${st.dsd_output===m?'active':''}" onclick="apiAction('set_dsd_output',{mode:'${m}'})">${m}</button>`).join('')}
+      </div>
+      <div class="row" style="flex-wrap:wrap;">
+        <button class="switch ${st.dsd_channel_swap?'on':''}" onclick="apiAction('toggle_dsd_swap')">DSD 声道切换: ${st.dsd_channel_swap?'开':'关'}</button>
+        <button class="switch ${st.gapless_play?'on':''}" onclick="apiAction('toggle_gapless')">无缝播放: ${st.gapless_play?'开':'关'}</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:8px;">DAC PCM 滤波器</div>
+      <div class="grid-3" style="margin-bottom:12px;">
+        ${pcmNames.map((n,i) => `<button class="btn ${st.pcm_filter_index===i?'btn-amber':''}" onclick="apiAction('set_pcm_filter',{index:${i}})">${n}</button>`).join('')}
+      </div>
+      <div style="font-weight:600;margin-bottom:8px;">DAC DSD 滤波器</div>
+      <div class="grid-2">
+        ${dsdNames.map((n,i) => `<button class="btn ${st.dsd_filter_index===i?'btn-amber':''}" onclick="apiAction('set_dsd_filter',{index:${i}})">${n}</button>`).join('')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:600;margin-bottom:10px;">硬件控制</div>
+      <div class="row" style="flex-wrap:wrap;">
+        <button class="switch ${st.backlight_on?'on':''}" onclick="apiAction('toggle_backlight')">屏幕背光: ${st.backlight_on?'开':'关'}</button>
+        <button class="btn" onclick="if(confirm('确认清除设备设置？'))apiAction('clear_device_settings')">清除设置</button>
+        <button class="btn btn-danger" onclick="if(confirm('确认让数播进入待机？'))apiAction('standby_device')">数播待机</button>
+      </div>
+    </div>`;
+}
+
+function connectManualIp() {
+  const ip = document.getElementById('manualIp').value.trim();
+  if (ip) apiAction('connect_device', { ip });
+}
+
+function openModal(html) {
+  document.getElementById('modalBox').innerHTML = html;
+  document.getElementById('modalBg').classList.add('open');
+}
+function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
+
+function openQueueModal() {
+  const q = S.snap?.queue || { tracks: [], current_index: 0, play_mode: 'ListLoop' };
+  const tracks = q.tracks || [];
+  const modeMap = { ListLoop: '列表循环', Shuffle: '随机播放', SingleLoop: '单曲循环' };
+  openModal(`
+    <div class="between" style="margin-bottom:12px;">
+      <div style="font-weight:700;font-size:15px;">当前播放 (${tracks.length})</div>
+      <div class="row">
+        <button class="btn" onclick="apiAction('cycle_play_mode')">${modeMap[q.play_mode]||'循环'}</button>
+        <button class="btn btn-danger" onclick="apiAction('clear_queue');closeModal()">清空</button>
+        <button class="btn" onclick="closeModal()">✕</button>
+      </div>
+    </div>
+    <div style="max-height:58vh;overflow-y:auto;">
+      ${tracks.length ? tracks.map((t, i) => `
+        <div class="list-item ${i===q.current_index?'active':''}" onclick="apiAction('play_queue_index',{index:${i}})">
+          <div class="thumb">${i===q.current_index?'▶':i+1}</div>
+          <div class="col"><div class="trunc" style="font-weight:500;">${esc(t.title)}</div><div class="muted trunc">${esc(t.source_name||'')}</div></div>
+          <button class="btn btn-icon btn-danger" onclick="event.stopPropagation();apiAction('remove_queue_index',{index:${i}})">✕</button>
+        </div>`).join('') : '<div class="muted" style="text-align:center;padding:24px;">队列为空</div>'}
+    </div>`);
+}
+
+async function openNasModal() {
+  let prof = { ip: '', username: 'jialong', password: '1234', last_shares: [] };
+  try {
+    const r = await fetch('/api/nas/latest');
+    const data = await r.json();
+    if (data && data.ip) prof = data;
+  } catch {}
+  S.nasShares = prof.last_shares || [];
+  openModal(`
+    <div class="between" style="margin-bottom:12px;"><div style="font-weight:700;">添加 / 管理 NAS (SMB)</div><button class="btn" onclick="closeModal()">✕</button></div>
+    <div class="col" style="gap:8px;margin-bottom:12px;">
+      <input id="nasIp" class="input" placeholder="NAS IP 地址" value="${esc(prof.ip||'')}" />
+      <input id="nasUser" class="input" placeholder="用户名" value="${esc(prof.username||'jialong')}" />
+      <input id="nasPass" class="input" type="password" placeholder="密码" value="${esc(prof.password||'1234')}" />
+      <button class="btn btn-amber" onclick="scanNas()">扫描共享目录</button>
+    </div>
+    <div id="nasSharesBox"></div>`);
+  renderNasSharesInModal(prof.ip || '');
+}
+function scanNas() {
+  const ip = document.getElementById('nasIp').value.trim();
+  const user = document.getElementById('nasUser').value.trim();
+  const pass = document.getElementById('nasPass').value;
+  if (!ip) { showToast('请输入 NAS IP'); return; }
+  apiAction('scan_nas', { ip, user, pass });
+}
+function renderNasSharesInModal(ip) {
+  const box = document.getElementById('nasSharesBox');
+  if (!box) return;
+  if (!S.nasShares.length) { box.innerHTML = '<div class="muted">点击“扫描共享目录”获取可用卷</div>'; return; }
+  box.innerHTML = `
+    <div class="muted" style="margin-bottom:6px;">选择要挂载的共享目录 (${esc(ip)}):</div>
+    ${S.nasShares.map((s,i) => `<label class="list-item"><input type="checkbox" class="nas-chk" value="${esc(s)}" checked /><span>${esc(s)}</span></label>`).join('')}
+    <button class="btn btn-amber" style="width:100%;margin-top:8px;" onclick="mountNas()">挂载选中共享</button>`;
+}
+function mountNas() {
+  const ip = document.getElementById('nasIp').value.trim();
+  const user = document.getElementById('nasUser').value.trim();
+  const pass = document.getElementById('nasPass').value;
+  const shares = [...document.querySelectorAll('.nas-chk:checked')].map(el => el.value);
+  if (!ip || !shares.length) { showToast('请至少选择一个共享目录'); return; }
+  apiAction('mount_nas', { ip, user, pass, shares });
+  closeModal();
+}
+
+function showPlaylistPicker(onPick) {
+  const lists = S.snap?.playlists || [];
+  openModal(`
+    <div class="between" style="margin-bottom:12px;"><div style="font-weight:700;">添加到歌单</div><button class="btn" onclick="closeModal()">✕</button></div>
+    ${lists.map(pl => `
+      <div class="list-item" onclick="closeModal();window.__pickPl(${pl.id})">
+        <div class="thumb">${pl.is_system_fav?'♥':'♫'}</div>
+        <div class="col"><div style="font-weight:600;">${esc(pl.name)}</div><div class="muted">${pl.track_count} 首</div></div>
+      </div>`).join('')}`);
+  window.__pickPl = onPick;
+}
+function openSingleAddModal(pos) {
+  const item = S.snap?.browser?.items?.[pos];
+  if (!item) return;
+  showPlaylistPicker(pid => apiAction('add_tracks_to_playlist', { playlist_id: pid, tracks: [itemToQueueTrack(item)] }));
+}
+function openBatchAddModal() {
+  const items = S.snap?.browser?.items || [];
+  const tracks = [...S.selectedIdx].map(i => items[i]).filter(Boolean).map(itemToQueueTrack);
+  if (!tracks.length) return;
+  showPlaylistPicker(pid => { apiAction('add_tracks_to_playlist', { playlist_id: pid, tracks }); toggleMultiSelect(false); });
+}
+function openFolderAddModal(disk, idx, folderName) {
+  const fullPath = S.snap?.browser?.current_path_label || '';
+  showPlaylistPicker(pid => apiAction('add_folder_to_playlist', { playlist_id: pid, disk, idx, folder_name: folderName, full_path: fullPath }));
+}
+function openCurrentAddModal() {
+  const p = S.snap?.player;
+  if (!p || !p.track_title) return;
+  const track = { title: p.track_title, source_name: p.source_label||'', fmt_label: p.audio_spec?.format_name||'', disk: p.disk, idx: p.idx, dir_path: p.dir_name||'' };
+  showPlaylistPicker(pid => apiAction('add_tracks_to_playlist', { playlist_id: pid, tracks: [track] }));
+}
+
+function renderAll() {
+  renderConn();
+  if (S.tab === 'sources') renderSources();
+  else if (S.tab === 'playlists') renderPlaylists();
+  else if (S.tab === 'player') renderPlayer();
+  else if (S.tab === 'settings') renderSettings();
+  renderMiniPlayer();
+  if (document.getElementById('modalBg').classList.contains('open') && document.getElementById('modalBox').innerHTML.includes('当前播放 (')) {
+    openQueueModal();
+  }
+}
+
+(async function init() {
+  try {
+    const res = await fetch('/api/snapshot');
+    S.snap = await res.json();
+    S.localPos = S.snap.player?.position_sec || 0;
+    renderAll();
+  } catch {}
+  connectWs();
+})();
+</script>
+</body>
+</html>
