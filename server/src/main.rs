@@ -6,7 +6,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Path as AxumPath, State,
     },
-    http::StatusCode,
+    http::{header, StatusCode},
     response::{Html, IntoResponse},
     routing::{get, post},
     Json, Router,
@@ -19,6 +19,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
+const LOGO_PNG: &[u8] = include_bytes!("../static/logo.png");
 
 #[derive(Clone)]
 struct AppState {
@@ -165,6 +166,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/", get(serve_index))
+        .route("/logo.png", get(serve_logo))
         .route("/ws", get(ws_handler))
         .route("/api/snapshot", get(get_snapshot))
         .route("/api/playlists/:id/tracks", get(get_playlist_tracks))
@@ -182,6 +184,16 @@ async fn main() {
 
 async fn serve_index() -> Html<&'static str> {
     Html(INDEX_HTML)
+}
+
+async fn serve_logo() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        LOGO_PNG,
+    )
 }
 
 async fn get_snapshot(State(st): State<AppState>) -> Json<AppSnapshot> {

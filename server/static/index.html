@@ -4,6 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>爵聆数播 · Jueling Audio Web</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<link rel="apple-touch-icon" href="/logo.png" />
 <style>
   :root {
     --bg: #0D0F14;
@@ -58,7 +60,7 @@
     flex-shrink: 0;
   }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: 0.4px; }
-  .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .brand-logo { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; border: 1px solid var(--border); flex-shrink: 0; }
   .conn-pill {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 5px 11px; border-radius: 999px;
@@ -195,7 +197,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span><span>爵聆数播</span></div>
+    <div class="brand"><img src="/logo.png" class="brand-logo" alt="爵聆数播" /><span>爵聆数播</span></div>
     <button id="connPill" class="conn-pill" onclick="switchTab('settings')">未连接</button>
   </header>
 
