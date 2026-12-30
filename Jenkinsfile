@@ -12,7 +12,7 @@ spec:
   dnsPolicy: None
   dnsConfig:
     nameservers:
-    - "192.168.5.250"
+    - "192.168.5.241"
   containers:
   - name: docker
     image: harbor.nbox.1852043.xyz:90/dockerhub/library/docker:24.0-cli
@@ -30,7 +30,7 @@ spec:
       value: ""
     args:
     - "--mtu=1400"
-    - "--dns=192.168.5.250"
+    - "--dns=192.168.5.241"
     - "--insecure-registry=harbor.nbox.1852043.xyz:90"
 '''
         }
