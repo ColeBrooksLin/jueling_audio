@@ -244,12 +244,25 @@ impl QueueScheduler {
             return None;
         }
 
-        let near_end = duration_sec > 0 && self.last_position_sec >= duration_sec.saturating_sub(2);
         let drifted = exp_disk != disk || exp_idx != idx;
-        let natural_end = near_end && (pos_sec <= 1 || !is_playing || drifted);
+        // Proactive 1s early advance when still on expected track so hardware doesn't play local next track first.
+        let early_end = !drifted
+            && duration_sec > 1
+            && is_playing
+            && pos_sec >= duration_sec.saturating_sub(1);
+        // Same-track natural end (e.g., stopped/reset to 0 at end).
+        let near_end_same = !drifted
+            && duration_sec > 0
+            && self.last_position_sec >= duration_sec.saturating_sub(2)
+            && (pos_sec <= 1 || !is_playing);
+        // Fallback: if hardware preemptively started its local next track within the last 5s, keep playlist mode.
+        let drifted_near_end = drifted
+            && duration_sec > 0
+            && self.last_position_sec >= duration_sec.saturating_sub(5)
+            && pos_sec <= 3;
 
         self.last_position_sec = pos_sec;
-        if natural_end {
+        if early_end || near_end_same || drifted_near_end {
             self.advance_next()
         } else {
             None
@@ -281,9 +294,25 @@ mod tests {
         // Even after guard expires, if expected track hasn't been seen yet, do NOT loop-skip
         assert!(qs.on_info_tick(9, 99, 10, 200, true).is_none());
 
-        // Once expected track (1, 10) is seen near end, natural end advances to T2
-        assert!(qs.on_info_tick(1, 10, 199, 200, true).is_none());
-        let next = qs.on_info_tick(1, 10, 0, 200, false).unwrap();
+        // At 198/200, still playing normally; at 199/200 (last 1s), proactively advances to T2
+        assert!(qs.on_info_tick(1, 10, 198, 200, true).is_none());
+        let next = qs.on_info_tick(1, 10, 199, 200, true).unwrap();
+        assert_eq!(next.title, "T2");
+    }
+
+    #[test]
+    fn test_drifted_near_end_keeps_playlist_but_mid_song_drift_does_not() {
+        let mut qs = QueueScheduler::new(None, PlayMode::ListLoop);
+        qs.load_queue("Test".into(), true, sample_tracks(), 0);
+        qs.switch_guard_until = None;
+
+        // Mid-song drift: should NOT advance_next (allows lib.rs to switch to hardware dir mode)
+        assert!(qs.on_info_tick(1, 10, 100, 200, true).is_none());
+        assert!(qs.on_info_tick(9, 99, 0, 200, true).is_none());
+
+        // Near-end drift (within last 5s, new track at pos <= 3): advances playlist to T2
+        assert!(qs.on_info_tick(1, 10, 196, 200, true).is_none());
+        let next = qs.on_info_tick(9, 99, 1, 200, true).unwrap();
         assert_eq!(next.title, "T2");
     }
 }
