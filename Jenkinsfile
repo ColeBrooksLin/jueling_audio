@@ -92,6 +92,7 @@ spec:
                             IMG="${HARBOR_REGISTRY}/${HARBOR_PROJECT}/${IMAGE_NAME}"
                             docker build -f server/Dockerfile \
                                 --build-arg BASE_REGISTRY="${HARBOR_REGISTRY}/dockerhub/library" \
+                                --build-arg CARGO_MIRROR_REGISTRY="sparse+https://nexus.nbox.1852043.xyz:90/repository/cargo-proxy/" \
                                 -t "${IMG}:${IMAGE_TAG}" -t "${IMG}:latest" .
 
                             docker push "${IMG}:${IMAGE_TAG}"

@@ -2,6 +2,12 @@ ARG BASE_REGISTRY=docker.io/library
 FROM ${BASE_REGISTRY}/rust:1-bookworm AS builder
 WORKDIR /app
 
+ARG CARGO_MIRROR_REGISTRY=""
+RUN if [ -n "$CARGO_MIRROR_REGISTRY" ]; then \
+      mkdir -p /usr/local/cargo && \
+      printf '[source.crates-io]\nreplace-with = "nexus"\n\n[source.nexus]\nregistry = "%s"\n' "$CARGO_MIRROR_REGISTRY" > /usr/local/cargo/config.toml; \
+    fi
+
 COPY shared/core-rust ./shared/core-rust
 COPY server ./server
 
