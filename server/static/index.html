@@ -265,9 +265,6 @@ const S = {
   nasShares: [],
   seeking: false,
   seekVal: 0,
-  localPos: 0,
-  trackKey: '',
-  tickTimer: null,
   _keySources: '',
   _keyPlaylists: '',
   _keySettings: '',
@@ -312,7 +309,6 @@ function connectWs() {
       const msg = JSON.parse(ev.data);
       if (msg.type === 'snapshot') {
         S.snap = msg.data;
-        syncProgressFromSnapshot(S.snap.player);
         renderAll();
       } else if (msg.type === 'toast') {
         showToast(msg.message);
@@ -323,40 +319,6 @@ function connectWs() {
     } catch (_) {}
   };
   ws.onclose = () => setTimeout(connectWs, 2000);
-}
-
-function getTrackKey(p) {
-  if (!p) return '';
-  return `${p.disk ?? ''}:${p.idx ?? ''}:${p.track_title ?? ''}`;
-}
-
-function resetProgressTimer() {
-  if (S.tickTimer) clearInterval(S.tickTimer);
-  S.tickTimer = setInterval(() => {
-    if (S.snap?.player?.is_playing && !S.seeking) {
-      const dur = S.snap.player.duration_sec || 0;
-      if (dur === 0 || S.localPos < dur) {
-        S.localPos += 1;
-        const pEl = document.getElementById('playerPosText');
-        const rEl = document.getElementById('playerRange');
-        if (pEl) pEl.textContent = fmtTime(S.localPos);
-        if (rEl && dur > 0) rEl.value = S.localPos;
-      }
-    }
-  }, 1000);
-}
-
-function syncProgressFromSnapshot(p) {
-  const newKey = getTrackKey(p);
-  const serverPos = p?.position_sec || 0;
-  const trackChanged = newKey !== S.trackKey;
-  S.trackKey = newKey;
-  if (S.seeking) return;
-
-  if (trackChanged || serverPos > S.localPos || S.localPos - serverPos >= 2) {
-    S.localPos = serverPos;
-    resetProgressTimer();
-  }
 }
 
 function switchTab(t) {
@@ -662,7 +624,7 @@ function renderPlayer() {
   const specText = specParts.join(' · ') || 'Hi-Res Audio';
   const modeMap = { ListLoop: '🔁 列表循环', Shuffle: '🔀 随机播放', SingleLoop: '🔂 单曲循环' };
   const dur = p.duration_sec || 0;
-  const pos = S.seeking ? S.seekVal : S.localPos;
+  const pos = S.seeking ? S.seekVal : (p.position_sec || 0);
 
   body.innerHTML = `
     <div style="text-align:center;padding:6px 0 12px;">
@@ -681,7 +643,7 @@ function renderPlayer() {
       </div>
       <input id="playerRange" class="range" type="range" min="0" max="${Math.max(1,dur)}" value="${Math.min(pos,Math.max(1,dur))}"
         oninput="S.seeking=true;S.seekVal=+this.value;document.getElementById('playerPosText').textContent=fmtTime(S.seekVal)"
-        onchange="S.seeking=false;S.localPos=+this.value;resetProgressTimer();apiAction('seek',{sec:+this.value})" />
+        onchange="S.seeking=false;apiAction('seek',{sec:+this.value})" />
 
       <div class="between" style="margin-top:16px;">
         <button class="btn" onclick="apiAction('cycle_play_mode')">${modeMap[p.play_mode] || '🔁 循环'}</button>
@@ -954,7 +916,6 @@ function renderAll(force = false) {
   try {
     const res = await fetch('/api/snapshot');
     S.snap = await res.json();
-    syncProgressFromSnapshot(S.snap.player);
     renderAll();
   } catch {}
   connectWs();
