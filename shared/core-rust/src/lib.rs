@@ -1099,11 +1099,11 @@ fn handle_frame(
             st.snapshot.player.volume = info.vol;
             st.snapshot.player.is_muted = info.mute == '1';
             st.snapshot.player.is_playing = info.pause == '0';
-            st.snapshot.player.track_title = info.music_name;
-            st.snapshot.player.dir_name = info.dir_name;
+            st.snapshot.player.track_title = info.music_name.clone();
+            st.snapshot.player.dir_name = info.dir_name.clone();
             st.snapshot.player.is_current_fav = is_fav;
             st.snapshot.player.audio_spec = AudioSpec {
-                format_name: info.fmt_name,
+                format_name: info.fmt_name.clone(),
                 bits_per_sample: info.bps,
                 sample_rate_hz: info.sample_rate_hz,
             };
@@ -1129,9 +1129,6 @@ fn handle_frame(
                     st.pending_play = None;
                 }
             }
-            if st.scheduler.sync_from_info(info.disk, info.idx) {
-                st.snapshot.queue = st.scheduler.state().clone();
-            }
             if let Some(next) = st.scheduler.on_info_tick(
                 info.disk,
                 info.idx,
@@ -1141,6 +1138,7 @@ fn handle_frame(
             ).cloned() {
                 let c = cmd_pone(next.disk, next.idx);
                 st.snapshot.queue = st.scheduler.state().clone();
+                let _ = storage.save_queue_snapshot(&st.snapshot.queue);
                 st.pending_play = Some(PendingPlay {
                     disk: next.disk,
                     idx: next.idx,
@@ -1149,6 +1147,58 @@ fn handle_frame(
                     auto_skip_attempts: 0,
                 });
                 let _ = cmd_tx.try_send(c);
+            } else if st.pending_play.is_none()
+                && !st.scheduler.is_in_switch_guard()
+                && !info.music_name.is_empty()
+            {
+                let in_current_queue = st
+                    .scheduler
+                    .state()
+                    .tracks
+                    .iter()
+                    .any(|t| t.disk == info.disk && t.idx == info.idx);
+                if in_current_queue {
+                    if st.scheduler.sync_from_info(info.disk, info.idx) {
+                        st.snapshot.queue = st.scheduler.state().clone();
+                        let _ = storage.save_queue_snapshot(&st.snapshot.queue);
+                    }
+                } else {
+                    // Track is not in current software queue => hardware is in directory mode; rebuild folder list.
+                    let mut rebuilt = Vec::new();
+                    let mut queue_name = info.dir_name.clone();
+                    if let Some(full_path) = storage.lookup_full_path(info.disk, info.idx, &info.music_name) {
+                        let dir_tracks = storage.query_tracks_in_dir(info.disk, &full_path);
+                        if !dir_tracks.is_empty() {
+                            if queue_name.is_empty() {
+                                queue_name = full_path;
+                            }
+                            rebuilt = dir_tracks;
+                        }
+                    }
+                    let start_idx = if !rebuilt.is_empty() {
+                        rebuilt
+                            .iter()
+                            .position(|t| t.disk == info.disk && t.idx == info.idx)
+                            .or_else(|| rebuilt.iter().position(|t| t.title == info.music_name))
+                    } else {
+                        None
+                    };
+                    if let Some(pos) = start_idx {
+                        st.scheduler.load_queue(queue_name, false, rebuilt, pos as u32);
+                    } else {
+                        let single = QueueTrack {
+                            title: info.music_name.clone(),
+                            source_name: info.dir_name.clone(),
+                            fmt_label: info.fmt_name.clone(),
+                            disk: info.disk,
+                            idx: info.idx,
+                            dir_path: info.dir_name.clone(),
+                        };
+                        st.scheduler.load_queue(info.dir_name.clone(), false, vec![single], 0);
+                    }
+                    st.snapshot.queue = st.scheduler.state().clone();
+                    let _ = storage.save_queue_snapshot(&st.snapshot.queue);
+                }
             }
             let snap = st.snapshot.clone();
             drop(st);

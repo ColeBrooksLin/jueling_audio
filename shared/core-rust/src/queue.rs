@@ -186,6 +186,12 @@ impl QueueScheduler {
         self.seen_expected_playing = false;
     }
 
+    pub fn is_in_switch_guard(&self) -> bool {
+        self.switch_guard_until
+            .map(|until| Instant::now() < until)
+            .unwrap_or(false)
+    }
+
     /// Sync queue highlight from hardware :info: when in native directory mode.
     pub fn sync_from_info(&mut self, disk: i32, idx: i32) -> bool {
         if self.state.is_from_playlist || self.state.tracks.is_empty() {
@@ -238,13 +244,12 @@ impl QueueScheduler {
             return None;
         }
 
-        let natural_end = duration_sec > 0
-            && self.last_position_sec >= duration_sec.saturating_sub(2)
-            && (pos_sec <= 1 || !is_playing);
+        let near_end = duration_sec > 0 && self.last_position_sec >= duration_sec.saturating_sub(2);
         let drifted = exp_disk != disk || exp_idx != idx;
+        let natural_end = near_end && (pos_sec <= 1 || !is_playing || drifted);
 
         self.last_position_sec = pos_sec;
-        if natural_end || drifted {
+        if natural_end {
             self.advance_next()
         } else {
             None

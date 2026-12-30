@@ -157,18 +157,32 @@ impl Storage {
         })
     }
 
+    pub fn query_tracks_in_dir(&self, disk: i32, full_path: &str) -> Vec<QueueTrack> {
+        self.query_tracks_by_sql(
+            "SELECT disk, idx, title, full_path FROM track_index
+             WHERE disk = ?1 AND full_path = ?2
+             ORDER BY id ASC",
+            params![disk, full_path],
+        )
+    }
+
     pub fn query_tracks_under_path(&self, disk: i32, path_prefix: &str) -> Vec<QueueTrack> {
-        let conn = self.conn.lock().unwrap();
         let sub_pattern = format!("{path_prefix} / %");
-        let mut stmt = match conn.prepare(
+        self.query_tracks_by_sql(
             "SELECT disk, idx, title, full_path FROM track_index
              WHERE disk = ?1 AND (full_path = ?2 OR full_path LIKE ?3)
              ORDER BY id ASC",
-        ) {
+            params![disk, path_prefix, sub_pattern],
+        )
+    }
+
+    fn query_tracks_by_sql<P: rusqlite::Params>(&self, sql: &str, p: P) -> Vec<QueueTrack> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = match conn.prepare(sql) {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
-        let rows = match stmt.query_map(params![disk, path_prefix, sub_pattern], |r| {
+        let rows = match stmt.query_map(p, |r| {
             let d: i32 = r.get(0)?;
             let idx: i32 = r.get(1)?;
             let title: String = r.get(2)?;
