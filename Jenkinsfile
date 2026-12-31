@@ -43,17 +43,48 @@ spec:
     }
 
     environment {
-        HARBOR_REGISTRY = 'harbor.nbox.1852043.xyz:90'
-        HARBOR_PROJECT  = 'jueling'
-        IMAGE_NAME      = 'jueling-audio-webctl'
-        HARBOR_CRED_ID  = 'harbor-cred'
-        DOCKER_BUILDKIT = '1'
+        HARBOR_REGISTRY   = 'harbor.nbox.1852043.xyz:90'
+        HARBOR_PROJECT    = 'jueling'
+        IMAGE_NAME        = 'jueling-audio-webctl'
+        HARBOR_CRED_ID    = 'harbor-cred'
+        SONAR_HOST_URL    = 'https://sonarqube.nbox.1852043.xyz:90'
+        SONAR_PROJECT_KEY = 'jueling_audio'
+        SONAR_CRED_ID     = 'sonarqube'
+        DOCKER_BUILDKIT   = '1'
     }
 
     stages {
         stage('1. Checkout') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('1.5 SonarQube Code Analysis') {
+            steps {
+                echo "====== 正在上报代码质量分析至 SonarQube (非阻塞旁路) ======"
+                container('docker') {
+                    withCredentials([usernamePassword(credentialsId: "${SONAR_CRED_ID}", usernameVariable: 'SONAR_USER', passwordVariable: 'SONAR_TOKEN')]) {
+                        sh '''
+                            until docker info >/dev/null 2>&1; do
+                                echo "等待 DinD 守护进程启动..."
+                                sleep 1
+                            done
+
+                            docker run --rm \
+                                -v "${WORKSPACE}":/usr/src \
+                                -w /usr/src \
+                                ${HARBOR_REGISTRY}/dockerhub/sonarsource/sonar-scanner-cli:latest \
+                                -Dsonar.host.url="${SONAR_HOST_URL}" \
+                                -Dsonar.token="${SONAR_TOKEN}" \
+                                -Dsonar.projectKey="${SONAR_PROJECT_KEY}" \
+                                -Dsonar.projectName="${SONAR_PROJECT_KEY}" \
+                                -Dsonar.sources=. \
+                                -Dsonar.exclusions="**/target/**,**/build/**,**/.gradle/**,**/node_modules/**,**/*.apk" \
+                                -Dsonar.qualitygate.wait=false || true
+                        '''
+                    }
+                }
             }
         }
 
